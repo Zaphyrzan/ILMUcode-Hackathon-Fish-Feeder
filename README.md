@@ -3,6 +3,8 @@
 **Backend v0.1.0** · SQLite schema **1** · hub adapter contract **v1**
 Android prototype first. The same React Native service and database run on iOS. Physical integration awaits the supplied hub's firmware protocol.
 
+**Mobile 1.1.0 · Sprint 2 manual build.** Follow the [Poco F3 walkthrough](mobile/MANUAL-TEST.md) for the dashboard, simulated feeding, offline history and lost-reply recovery.
+
 ## System design
 
 ```mermaid

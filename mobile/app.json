@@ -1,13 +1,14 @@
 {
   "expo": {
-    "name": "feeder-help",
+    "name": "IKAN Feeder",
     "slug": "feeder-help",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
     "ios": {
-      "supportsTablet": true
+      "supportsTablet": true,
+      "bundleIdentifier": "com.ikan.feeder"
     },
     "android": {
       "adaptiveIcon": {
@@ -15,7 +16,9 @@
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
-      }
+      },
+      "package": "com.ikan.feeder",
+      "versionCode": 2
     },
     "web": {
       "favicon": "./assets/favicon.png"
