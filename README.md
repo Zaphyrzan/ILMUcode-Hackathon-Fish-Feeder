@@ -1,63 +1,47 @@
-# IKAN · offline fish feeder
+# IKAN Feeder
 
-**Backend v0.1.0** · SQLite schema **1** · hub adapter contract **v1**
-Android prototype first. The same React Native service and database run on iOS. Physical integration awaits the supplied hub's firmware protocol.
+IKAN Feeder is an offline-first mobile app for fish farmers. Choose a pond feeder, request a portion, and check what happened before sending more feed. Feeding history stays on the phone and can be opened at the pond without internet access.
 
-**Mobile 1.1.0 · Sprint 2 manual build.** Follow the [Poco F3 walkthrough](mobile/MANUAL-TEST.md) for the dashboard, simulated feeding, offline history and lost-reply recovery.
+**Version 1.1.0** uses a local feeder simulator. You can try the full operator workflow on an Android arm64 phone such as the Poco F3. Physical feeder control over Bluetooth is planned.
 
-## System design
+## Install on Android
+
+1. Copy the project’s `IKAN-Feeder-1.1.0-arm64-simulator.apk` to your phone. If you cloned the source, you can build the APK with the commands below.
+2. Open the APK from **Files** or **Downloads** and tap **Install**. If Android prompts for permission, allow that file manager to install the APK.
+3. Open **IKAN Feeder** from the app drawer. The simulator and the English and Bahasa Melayu help guides work offline.
+
+## Try a feed
+
+Tap **Connect to demo hub → Demo feeder**. Enter **20 g**, tap **Review feed**, and confirm. Open **History** to see the requested portion and cycle result.
+
+To try connection recovery, select **Drop next reply** before confirming another feed. History shows **Result unknown** because the feeder may already have run. Reconnect to the demo hub and watch the same entry update to **Cycle completed**. [Full phone walkthrough](mobile/MANUAL-TEST.md)
+
+## How it works
 
 ```mermaid
 flowchart LR
-    UI[Phone screens] --> API[Local feeder service]
-    API <--> DB[(SQLite on phone)]
-    API --> Port[Hub adapter v1]
-    Port --> Sim[Development simulator]
-    Port -. BLE integration pending .-> Hub[ESP32 hub]
-    Hub <-->|LoRa| Node[Feeder node]
-    Help[AskKina FAQ] -. Optional HTTPS .-> Proxy[ILMU help service]
+    App[React Native app] --> Service[Feeder service]
+    Service <--> DB[(SQLite on phone)]
+    Service --> Adapter[Hub adapter]
+    Adapter --> Sim[Local feeder simulator]
+    Adapter -. Planned BLE connection .-> Hub[ESP32 hub]
+    Hub <-->|LoRa| Feeder[Pond feeder]
+    App --> FAQ[Offline FAQ]
+    FAQ -. Optional online search .-> ILMU[AskKina / ILMU]
 ```
 
-| Operation | Behaviour |
-| --- | --- |
-| Discover farm state | Sync a bounded event page and inventory. Cache last-seen status, sensor values and pond labels. |
-| Manual feed | Save the action ID before dispatch. One open request per feeder. Store hub acceptance separately from node completion. |
-| Lost reply | Show an unknown outcome. Reconnect and match device events to the original action. Require explicit operator review to release an unresolved reservation. |
-| Schedule | Validate days, local time and portion. Confirm only after device readback. The hub or feeder owns execution. |
-| History | Indexed pages of local requests plus device-reported events, including feeds started on another phone if the hub retains them. |
+The app saves each feed request before dispatch and reconciles its outcome with device events on reconnect. AskKina can match a typed question to a bundled guide when the optional help service is configured. [System architecture](ARCHITECTURE.md) · [Help service setup](mobile/README.md)
 
-## Run backend checks
+## Build the Android APK from source
 
-Use Node 24.3+ in the 24.x line.
+On Windows, use Node.js 24.3 or later in the 24.x line, a JDK, and the Android SDK configured for local builds. From the repository root, run these commands in PowerShell:
 
-```sh
+```powershell
 cd mobile
 npm ci
-npm run test:backend
+npx expo prebuild --platform android --no-install
+cd android
+.\gradlew.bat :app:assembleRelease -PreactNativeArchitectures=arm64-v8a
 ```
 
-## Sprint 1 handoff
-
-Backend foundation complete. Start from `codex/feeder-backend-v0.1`.
-
-| Owner | Next integration step |
-| --- | --- |
-| Frontend engineer | Pass one [simulator](mobile/backend/simulator.mjs) instance to the backend, sync `demo-hub`, and build the feed flow against its returned inventory. |
-| Device engineer | Implement the [hub adapter](mobile/backend/hub.d.ts) using the prototype's pairing procedure, BLE characteristics, portion units and sample replies. |
-| Manager | Arrange a Poco F3 session with the prototype owner. Record what the device confirms after one physical feed. |
-
-## Frontend handoff
-
-Import `getFeederBackend(adapter)` from `mobile/backend/index.js` once per app. Call `sync(hub)`, then `listFeeders(hub)`. For a confirmed action, call `feed({hub,node,id,amount,unit})` with a fresh UUID. Keep the ID across retries. Show `seen` with cached status. A terminal result describes device evidence; measured mass requires a sensor.
-
-| Location | Purpose |
-| --- | --- |
-| [Backend](mobile/backend/service.mjs) | Feed commands, schedules, monitoring and reconciliation |
-| [Adapter contract](mobile/backend/hub.d.ts) | Firmware handoff and timestamp, identity and unit conventions |
-| [Simulator tests](mobile/backend/backend.test.mjs) | Real SQLite, simulated device, disconnect and recovery |
-| [System architecture](ARCHITECTURE.md) | ERD, command flow and field acceptance tests |
-| [Help service](mobile/README.md) | Existing bilingual guide and optional server-side ILMU integration |
-
-**Release convention.** Backend uses semantic versions. Increment the SQLite schema for storage migrations and the adapter major for breaking device-interface changes. The prototype's actual firmware version is independent.
-
-**Field gate.** Verify device identity, portion units and acknowledgements on the Poco F3. Disconnect after dispatch and confirm exactly one physical cycle. Verify autonomous schedules with the phone away. Check the same radio flow on iPhone before releasing iOS control.
+Copy `mobile/android/app/build/outputs/apk/release/app-release.apk` to your phone and follow the installation steps above. This produces a standalone internal build that runs without a development server.
