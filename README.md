@@ -30,7 +30,7 @@ flowchart LR
     FAQ -. Optional online search .-> ILMU[AskKina / ILMU]
 ```
 
-The app saves each feed request before dispatch and reconciles its outcome with device events on reconnect. AskKina can match a typed question to a bundled guide when the optional help service is configured. [System architecture](ARCHITECTURE.md) · [Help service setup](mobile/README.md)
+The app saves each feed request before dispatch and reconciles its outcome with device events on reconnect. AskKina can match a typed question to a bundled guide when the optional help service is configured. [Help service setup](mobile/README.md)
 
 ## Build the Android APK from source
 
