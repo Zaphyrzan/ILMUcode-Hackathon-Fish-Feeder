@@ -14,7 +14,7 @@ IKAN Feeder is an offline-first mobile app for fish farmers. Choose a pond feede
 
 Tap **Connect to demo hub → Demo feeder**. Enter **20 g**, tap **Review feed**, and confirm. Open **History** to see the requested portion and cycle result.
 
-To try connection recovery, select **Drop next reply** before confirming another feed. History shows **Result unknown** because the feeder may already have run. Reconnect to the demo hub and watch the same entry update to **Cycle completed**. [Full phone walkthrough](mobile/MANUAL-TEST.md)
+To try connection recovery, select **Drop next reply** before confirming another feed. History shows **Result unknown** because the feeder may already have run. Reconnect to the demo hub and watch the same entry update to **Cycle completed**.
 
 ## How it works
 
