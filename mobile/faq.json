@@ -1,0 +1,57 @@
+[
+  {
+    "id": "hub",
+    "en": {
+      "q": "Why can’t I find the hub?",
+      "a": "Move near the powered hub. Turn on Bluetooth, allow the app’s Bluetooth or nearby-device permission, then scan again. Ask the technician to check the hub if it still does not appear."
+    },
+    "ms": {
+      "q": "Kenapa hab tidak dijumpai?",
+      "a": "Dekati hab dan pastikan hab dihidupkan. Hidupkan Bluetooth, benarkan akses Bluetooth atau peranti berdekatan untuk aplikasi, kemudian imbas semula. Jika masih gagal, hubungi juruteknik."
+    }
+  },
+  {
+    "id": "unknown",
+    "en": {
+      "q": "The connection dropped after I pressed Feed. What now?",
+      "a": "The feeder may already have run. Reconnect and check the latest device record. If the result is still unknown, ask someone at the pond to verify before sending another feed."
+    },
+    "ms": {
+      "q": "Sambungan terputus selepas saya tekan Feed. Apa perlu dibuat?",
+      "a": "Penabur mungkin sudah beroperasi. Sambung semula dan semak rekod peranti terkini. Jika hasilnya masih belum pasti, minta seseorang di kolam membuat semakan sebelum memberi makan lagi."
+    }
+  },
+  {
+    "id": "accepted",
+    "en": {
+      "q": "What does “accepted” mean?",
+      "a": "The hub received the request. Check for a completion event or have the operator verify the dispenser. An acceptance message alone cannot confirm the amount delivered."
+    },
+    "ms": {
+      "q": "Apakah maksud “diterima”?",
+      "a": "Hab telah menerima permintaan. Semak rekod selesai atau minta operator memeriksa penabur. Mesej penerimaan sahaja tidak mengesahkan jumlah makanan yang dikeluarkan."
+    }
+  },
+  {
+    "id": "offline",
+    "en": {
+      "q": "What works without internet?",
+      "a": "This guide works offline. Nearby feeder control uses the local hub connection. Previously saved records show what the phone knew at its last sync. Check timestamps before relying on them."
+    },
+    "ms": {
+      "q": "Apa yang boleh digunakan tanpa internet?",
+      "a": "Panduan ini boleh dibaca tanpa internet. Kawalan penabur berdekatan menggunakan sambungan hab setempat. Rekod yang disimpan menunjukkan maklumat semasa penyegerakan terakhir. Semak masa pada rekod."
+    }
+  },
+  {
+    "id": "schedule",
+    "en": {
+      "q": "Will a schedule run after I leave?",
+      "a": "A schedule can run independently only if the hub or feeder has saved it and has the correct time. Ask the technician to verify a timed run with the phone disconnected before relying on it."
+    },
+    "ms": {
+      "q": "Adakah jadual berjalan selepas saya beredar?",
+      "a": "Jadual hanya boleh berjalan sendiri jika disimpan pada hab atau penabur dan waktu peranti tepat. Minta juruteknik menguji jadual dengan telefon terputus sambungan sebelum menggunakannya."
+    }
+  }
+]
