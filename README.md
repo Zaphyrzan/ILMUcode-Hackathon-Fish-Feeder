@@ -34,6 +34,16 @@ npm ci
 npm run test:backend
 ```
 
+## Sprint 1 handoff
+
+Backend foundation complete. Start from `codex/feeder-backend-v0.1`.
+
+| Owner | Next integration step |
+| --- | --- |
+| Frontend engineer | Pass one [simulator](mobile/backend/simulator.mjs) instance to the backend, sync `demo-hub`, and build the feed flow against its returned inventory. |
+| Device engineer | Implement the [hub adapter](mobile/backend/hub.d.ts) using the prototype's pairing procedure, BLE characteristics, portion units and sample replies. |
+| Manager | Arrange a Poco F3 session with the prototype owner. Record what the device confirms after one physical feed. |
+
 ## Frontend handoff
 
 Import `getFeederBackend(adapter)` from `mobile/backend/index.js` once per app. Call `sync(hub)`, then `listFeeders(hub)`. For a confirmed action, call `feed({hub,node,id,amount,unit})` with a fresh UUID. Keep the ID across retries. Show `seen` with cached status. A terminal result describes device evidence; measured mass requires a sensor.
