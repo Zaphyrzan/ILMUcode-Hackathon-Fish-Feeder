@@ -2,7 +2,7 @@
   "expo": {
     "name": "IKAN Feeder",
     "slug": "feeder-help",
-    "version": "1.1.0",
+    "version": "1.2.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
@@ -18,13 +18,14 @@
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
       "package": "com.ikan.feeder",
-      "versionCode": 2
+      "versionCode": 3
     },
     "web": {
       "favicon": "./assets/favicon.png"
     },
     "plugins": [
-      "expo-sqlite"
+      "expo-sqlite",
+      "expo-font"
     ]
   }
 }
