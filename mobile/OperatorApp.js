@@ -6,7 +6,6 @@ import {
   Modal,
   Pressable,
   ScrollView,
-  StyleSheet,
   Switch,
   Text,
   TextInput,
@@ -51,10 +50,7 @@ const time = (t) =>
     hour: 'numeric',
     minute: '2-digit',
   });
-const clock = (m) =>
-  String(Math.floor(m / 60)).padStart(2, '0') +
-  ':' +
-  String(m % 60).padStart(2, '0');
+const clock = (m) => String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
 function Operator() {
   const [stack, setStack] = useState(['Dashboard']);
   const screen = stack[stack.length - 1];
@@ -81,14 +77,10 @@ function Operator() {
   const available = (n) => connected && !!n?.reachable;
   const online = nodes.filter(available).length;
   const ponds = new Map();
-  for (const node of nodes)
-    ponds.set(node.pond, (ponds.get(node.pond) ?? 0) + 1);
+  for (const node of nodes) ponds.set(node.pond, (ponds.get(node.pond) ?? 0) + 1);
   const [pending, setPending] = useState([]);
   const [latest, setLatest] = useState(null);
-  const valid =
-    /^\d+$/.test(amount) &&
-    Number(amount) > 0 &&
-    Number(amount) <= selected?.maximum;
+  const valid = /^\d+$/.test(amount) && Number(amount) > 0 && Number(amount) <= selected?.maximum;
   const summary = totals.filter((t) => t.node === id);
   const sum = (rows, key) => rows.reduce((a, r) => a + r[key], 0);
   function go(page) {
@@ -116,15 +108,14 @@ function Operator() {
     start.setHours(0, 0, 0, 0);
     const end = new Date(start);
     end.setDate(end.getDate() + 1);
-    const [inventory, log, daily, schedules, outstanding, last] =
-      await Promise.all([
-        api.listFeeders(hub),
-        api.recentCommands(hub, count),
-        api.dailySummary(hub, +start, +end),
-        node ? api.listSchedules(hub, node) : [],
-        api.unresolved(hub),
-        node ? api.lastCompleted(hub, node) : null,
-      ]);
+    const [inventory, log, daily, schedules, outstanding, last] = await Promise.all([
+      api.listFeeders(hub),
+      api.recentCommands(hub, count),
+      api.dailySummary(hub, +start, +end),
+      node ? api.listSchedules(hub, node) : [],
+      api.unresolved(hub),
+      node ? api.lastCompleted(hub, node) : null,
+    ]);
     setNodes(inventory);
     setRecords(log);
     setTotals(daily);
@@ -159,10 +150,18 @@ function Operator() {
     }
   }
   useEffect(() => {
+    let cancelled = false;
     run(async (api) => {
-      if ((await api.unresolved(hub)).length) await load(api);
+      // run() queues behind an exclusive lock; awaiting keeps cleanup async-safe.
+      const unresolved = await api.unresolved(hub);
+      if (cancelled) return;
+      if (unresolved.length) await load(api);
       else await sync(api);
     });
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   function choose(n) {
     run(async (api) => {
@@ -180,30 +179,26 @@ function Operator() {
       amount: Number(amount),
       unit: selected.unit,
     };
-    Alert.alert(
-      'Confirm simulated feed',
-      selected.name + ' · ' + selected.pond + '\n' + amount + ' g',
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Confirm feed',
-          onPress: () =>
-            run(async (api) => {
-              if (drop) {
-                demoHub.dropNextReply();
-                setDrop(false);
-              }
-              const receipt = await api.feed(request);
-              if (receipt.state === 'unknown') {
-                demoHub.disconnect();
-                setConnected(false);
-              }
-              await load(api);
-              root('Activity');
-            }),
-        },
-      ],
-    );
+    Alert.alert('Confirm simulated feed', selected.name + ' · ' + selected.pond + '\n' + amount + ' g', [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Confirm feed',
+        onPress: () =>
+          run(async (api) => {
+            if (drop) {
+              demoHub.dropNextReply();
+              setDrop(false);
+            }
+            const receipt = await api.feed(request);
+            if (receipt.state === 'unknown') {
+              demoHub.disconnect();
+              setConnected(false);
+            }
+            await load(api);
+            root('Activity');
+          }),
+      },
+    ]);
   }
   function save(key, rule) {
     run(async (api) => {
@@ -243,13 +238,7 @@ function Operator() {
   const nodeList = (list) =>
     list.map((n) => (
       <View style={s.card} key={n.node}>
-        <Row
-          photo
-          title={n.name}
-          sub={n.pond}
-          value={badge(n)}
-          onPress={() => choose(n)}
-        />
+        <Row photo title={n.name} sub={n.pond} value={badge(n)} onPress={() => choose(n)} />
       </View>
     ));
   const reconnect = (
@@ -260,8 +249,7 @@ function Operator() {
   const warning = pending.length > 0 && (
     <View style={s.notice}>
       <Text style={s.text}>
-        A feed may already have run. Sync the hub and check its result before
-        feeding again.
+        A feed may already have run. Sync the hub and check its result before feeding again.
       </Text>
       {reconnect}
     </View>
@@ -368,19 +356,14 @@ function Operator() {
               </Tap>
             ))}
           </View>
-          {!['All', 'Online', 'Offline'].includes(filter) && (
-            <Heading>{filter}</Heading>
-          )}
+          {!['All', 'Online', 'Offline'].includes(filter) && <Heading>{filter}</Heading>}
           {!connected && reconnect}
           {nodeList(
             nodes.filter(
               (n) =>
                 filter === 'All' ||
                 filter === n.pond ||
-                (connected &&
-                  (filter === 'Online'
-                    ? available(n)
-                    : filter === 'Offline' && !available(n))),
+                (connected && (filter === 'Online' ? available(n) : filter === 'Offline' && !available(n))),
             ),
           )}
         </>
@@ -400,15 +383,9 @@ function Operator() {
             {badge(selected)}
           </View>
           <View style={s.card}>
-            <Row
-              title="Last completed cycle"
-              value={latest ? time(latest.created) : '—'}
-            />
+            <Row title="Last completed cycle" value={latest ? time(latest.created) : '—'} />
             <Row title="Feeds today" value={String(sum(summary, 'cycles'))} />
-            <Row
-              title="Requested grams today"
-              value={sum(summary, 'amount') + ' g'}
-            />
+            <Row title="Requested grams today" value={sum(summary, 'amount') + ' g'} />
             <Row title="Last sync" value={time(selected.seen)} />
           </View>
           {!connected && reconnect}
@@ -422,11 +399,7 @@ function Operator() {
             Manual feed
           </Button>
           <View style={s.card}>
-            <Row
-              icon="calendar"
-              title="Feeding schedule"
-              onPress={() => go('Feeding schedule')}
-            />
+            <Row icon="calendar" title="Feeding schedule" onPress={() => go('Feeding schedule')} />
             <Row
               icon="edit-2"
               title="Rename or change pond"
@@ -444,19 +417,9 @@ function Operator() {
       content = (
         <>
           <Text style={s.label}>Feeder name</Text>
-          <TextInput
-            value={name}
-            onChangeText={setName}
-            style={s.input}
-            maxLength={60}
-          />
+          <TextInput value={name} onChangeText={setName} style={s.input} maxLength={60} />
           <Text style={s.label}>Pond</Text>
-          <TextInput
-            value={pond}
-            onChangeText={setPond}
-            style={s.input}
-            maxLength={60}
-          />
+          <TextInput value={pond} onChangeText={setPond} style={s.input} maxLength={60} />
           <Button
             disabled={busy || !name.trim() || !pond.trim()}
             onPress={() =>
@@ -477,33 +440,17 @@ function Operator() {
       content = (
         <>
           <View style={s.card}>
-            <Row
-              photo
-              title={selected.name}
-              sub={selected.pond}
-              value={badge(selected)}
-            />
+            <Row photo title={selected.name} sub={selected.pond} value={badge(selected)} />
           </View>
-          <Portion
-            amount={amount}
-            setAmount={setAmount}
-            max={selected.maximum}
-          />
+          <Portion amount={amount} setAmount={setAmount} max={selected.maximum} />
           {warning}
           <Button
-            disabled={
-              busy ||
-              !available(selected) ||
-              !valid ||
-              pending.some((e) => e.node === id)
-            }
+            disabled={busy || !available(selected) || !valid || pending.some((e) => e.node === id)}
             onPress={feed}
           >
             Feed now
           </Button>
-          {drop && (
-            <Text style={s.small}>The simulator will drop the next reply.</Text>
-          )}
+          {drop && <Text style={s.small}>The simulator will drop the next reply.</Text>}
         </>
       );
       break;
@@ -557,9 +504,7 @@ function Operator() {
                 />
               </View>
             </View>
-            <Text style={s.number}>
-              {connected ? 'Connected' : 'Disconnected'}
-            </Text>
+            <Text style={s.number}>{connected ? 'Connected' : 'Disconnected'}</Text>
             <Text style={s.text}>IKAN demo hub</Text>
           </View>
           {reconnect}
@@ -581,16 +526,8 @@ function Operator() {
       content = (
         <>
           <View style={s.card}>
-            <Row
-              icon="bluetooth"
-              title="Hub connection"
-              onPress={() => go('Hub connection')}
-            />
-            <Row
-              icon="bell"
-              title="Notifications"
-              onPress={() => go('Notifications')}
-            />
+            <Row icon="bluetooth" title="Hub connection" onPress={() => go('Hub connection')} />
+            <Row icon="bell" title="Notifications" onPress={() => go('Notifications')} />
             <Row
               icon="help-circle"
               title="AskKina"
@@ -603,13 +540,7 @@ function Operator() {
             <Row
               title="Drop next reply"
               sub="Simulate a lost connection after feeding."
-              value={
-                <Switch
-                  accessibilityLabel="Drop next reply"
-                  value={drop}
-                  onValueChange={setDrop}
-                />
-              }
+              value={<Switch accessibilityLabel="Drop next reply" value={drop} onValueChange={setDrop} />}
             />
           </View>
         </>
@@ -645,8 +576,8 @@ function Operator() {
         <>
           <Heading>{selected.name}</Heading>
           <Text style={s.small}>
-            Daily · Malaysia time. The simulator saves schedules for review.
-            Timed dispensing requires hardware.
+            Daily · Malaysia time. The simulator saves schedules for review. Timed dispensing requires
+            hardware.
           </Text>
           {rules.map((row) => {
             const rule = JSON.parse(row.rule);
@@ -670,9 +601,7 @@ function Operator() {
                   accessibilityLabel={'Enable ' + clock(rule.minute)}
                   disabled={busy || !available(selected)}
                   value={rule.enabled}
-                  onValueChange={(enabled) =>
-                    save(row.id, { ...rule, enabled })
-                  }
+                  onValueChange={(enabled) => save(row.id, { ...rule, enabled })}
                 />
               </View>
             );
@@ -696,17 +625,8 @@ function Operator() {
       content = (
         <>
           <Text style={s.label}>Daily time (HH:MM)</Text>
-          <TextInput
-            style={s.input}
-            value={at}
-            onChangeText={setAt}
-            maxLength={5}
-          />
-          <Portion
-            amount={amount}
-            setAmount={setAmount}
-            max={selected.maximum}
-          />
+          <TextInput style={s.input} value={at} onChangeText={setAt} maxLength={5} />
+          <Portion amount={amount} setAmount={setAmount} max={selected.maximum} />
           <Button
             disabled={busy || !valid || !/^([01]\d|2[0-3]):[0-5]\d$/.test(at)}
             onPress={() =>
@@ -715,9 +635,7 @@ function Operator() {
                 minute: Number(at.slice(0, 2)) * 60 + Number(at.slice(3)),
                 amount: Number(amount),
                 unit: selected.unit,
-                enabled:
-                  JSON.parse(rules.find((r) => r.id === ruleId)?.rule ?? '{}')
-                    .enabled ?? true,
+                enabled: JSON.parse(rules.find((r) => r.id === ruleId)?.rule ?? '{}').enabled ?? true,
               })
             }
           >
@@ -736,19 +654,10 @@ function Operator() {
           label={stack.length > 1 ? 'Back' : 'Hub connection'}
           onPress={stack.length > 1 ? back : () => go('Hub connection')}
         >
-          <Icon
-            name={stack.length > 1 ? 'arrow-left' : 'bluetooth'}
-            color={blue}
-          />
+          <Icon name={stack.length > 1 ? 'arrow-left' : 'bluetooth'} color={blue} />
         </Tap>
-        <Text style={s.title}>
-          {screen === 'Activity' ? 'Activity log' : screen}
-        </Text>
-        <Tap
-          style={s.hit}
-          label="Notifications"
-          onPress={() => go('Notifications')}
-        >
+        <Text style={s.title}>{screen === 'Activity' ? 'Activity log' : screen}</Text>
+        <Tap style={s.hit} label="Notifications" onPress={() => go('Notifications')}>
           <Icon name="bell" />
         </Tap>
       </View>
@@ -766,11 +675,7 @@ function Operator() {
       {screen === 'Help' ? (
         <FeederHelp />
       ) : (
-        <ScrollView
-          key={screen}
-          keyboardShouldPersistTaps="handled"
-          contentContainerStyle={s.body}
-        >
+        <ScrollView key={screen} keyboardShouldPersistTaps="handled" contentContainerStyle={s.body}>
           {!!message && <Text style={s.notice}>{message}</Text>}
           {content}
         </ScrollView>
@@ -788,18 +693,10 @@ function Operator() {
         </Pressable>
       )}
       {/* Full-screen AskKina chat overlay. */}
-      <Modal
-        visible={chatOpen}
-        animationType="slide"
-        onRequestClose={() => setChatOpen(false)}
-      >
+      <Modal visible={chatOpen} animationType="slide" onRequestClose={() => setChatOpen(false)}>
         <SafeAreaView style={{ flex: 1, backgroundColor: '#f4f7fb' }} edges={['top', 'bottom']}>
           <View style={s.chatBar}>
-            <Tap
-              style={s.hit}
-              label="Close chat"
-              onPress={() => setChatOpen(false)}
-            >
+            <Tap style={s.hit} label="Close chat" onPress={() => setChatOpen(false)}>
               <Icon name="arrow-left" color={blue} />
             </Tap>
             <Text style={s.title}>AskKina</Text>

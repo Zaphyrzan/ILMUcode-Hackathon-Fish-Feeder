@@ -1,0 +1,53 @@
+# Dependabot: weekly dependency updates for the three runtimes in this repo.
+# Updates are grouped to keep the pull request count low.
+version: 2
+updates:
+  # npm — mobile app (mobile/package.json)
+  - package-ecosystem: npm
+    directory: /mobile
+    schedule:
+      interval: weekly
+    groups:
+      # Minor + patch updates travel together per area to reduce noise.
+      expo-minor-patch:
+        update-types:
+          - "minor"
+          - "patch"
+    # Expo SDK majors are breaking by design; keep them as separate PRs.
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "chore(deps)"
+    labels:
+      - dependencies
+
+  # pip — AskKina backend (services/askkina/requirements.txt)
+  - package-ecosystem: pip
+    directory: /services/askkina
+    schedule:
+      interval: weekly
+    groups:
+      python-minor-patch:
+        update-types:
+          - "minor"
+          - "patch"
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "chore(deps)"
+    labels:
+      - dependencies
+
+  # GitHub Actions workflow versions
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions-minor-patch:
+        update-types:
+          - "minor"
+          - "patch"
+    open-pull-requests-limit: 3
+    commit-message:
+      prefix: "chore(ci)"
+    labels:
+      - dependencies

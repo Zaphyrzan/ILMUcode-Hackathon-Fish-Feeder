@@ -7,7 +7,6 @@ side question, and the orchestrator's no-key FAQ fallback.
 import os
 import sys
 
-import pytest
 from fastapi.testclient import TestClient
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
@@ -68,7 +67,7 @@ def test_health():
 
 def test_form_submit_via_api_clears_workflow_state():
     sid = "test-form"
-    r1 = client.post("/api/chat", json={
+    client.post("/api/chat", json={
         "session_id": sid, "message": "submit an IT ticket",
     })
     # Lane 2 may fall back to FAQ when no key is set; the widget only comes

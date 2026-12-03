@@ -1,12 +1,5 @@
 import React from 'react';
-import {
-  Image,
-  Pressable,
-  StyleSheet,
-  Text,
-  View,
-  TextInput,
-} from 'react-native';
+import { Image, Pressable, StyleSheet, Text, View, TextInput } from 'react-native';
 import Feather from '@expo/vector-icons/Feather';
 export const blue = '#0D47A1',
   ink = '#132239',
@@ -33,10 +26,7 @@ export function Tap({ children, onPress, disabled, style, label, selected }) {
       accessibilityState={{ disabled, selected }}
       disabled={disabled}
       onPress={onPress}
-      style={({ pressed }) => [
-        style,
-        (pressed || disabled) && { opacity: disabled ? 0.46 : 0.68 },
-      ]}
+      style={({ pressed }) => [style, (pressed || disabled) && { opacity: disabled ? 0.46 : 0.68 }]}
     >
       {children}
     </Pressable>
@@ -44,11 +34,7 @@ export function Tap({ children, onPress, disabled, style, label, selected }) {
 }
 export function Button({ children, onPress, disabled, outline = false, icon }) {
   return (
-    <Tap
-      disabled={disabled}
-      onPress={onPress}
-      style={[s.button, outline && { backgroundColor: 'white' }]}
-    >
+    <Tap disabled={disabled} onPress={onPress} style={[s.button, outline && { backgroundColor: 'white' }]}>
       {icon && <Icon name={icon} size={19} color={outline ? blue : 'white'} />}
       <Text
         style={{
@@ -135,9 +121,7 @@ export function Portion({ amount, setAmount, max }) {
         <Tap
           label="Decrease by 5 grams"
           style={s.step}
-          onPress={() =>
-            setAmount(String(Math.max(1, Number(amount || 0) - 5)))
-          }
+          onPress={() => setAmount(String(Math.max(1, Number(amount || 0) - 5)))}
         >
           <Icon name="minus" color={blue} />
         </Tap>
@@ -159,9 +143,7 @@ export function Portion({ amount, setAmount, max }) {
         <Tap
           label="Increase by 5 grams"
           style={s.step}
-          onPress={() =>
-            setAmount(String(Math.min(max, Number(amount || 0) + 5)))
-          }
+          onPress={() => setAmount(String(Math.min(max, Number(amount || 0) + 5)))}
         >
           <Icon name="plus" color={blue} />
         </Tap>

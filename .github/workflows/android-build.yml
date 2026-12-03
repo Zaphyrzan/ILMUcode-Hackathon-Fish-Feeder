@@ -1,0 +1,78 @@
+name: Android Build
+
+# Internal-testing APK builds: manual (workflow_dispatch) or automatic after
+# a successful merge to main. Produces an unsigned-debug-signed ARM64 APK
+# (debug keystore — internal builds only, NOT production releases) and
+# uploads it as a downloadable artifact named with version + short commit SHA.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+concurrency:
+  group: android-build-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build internal APK (arm64)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Install JS dependencies
+        run: npm ci
+
+      # Generate the native android/ project (not committed). --no-install
+      # keeps Gradle as the single dependency installer.
+      - name: Expo prebuild (Android)
+        run: npx expo prebuild --platform android --no-install
+
+      - name: Gradle cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ hashFiles('mobile/package-lock.json') }}
+          restore-keys: gradle-${{ runner.os }}-
+
+      - name: Build release APK (arm64 only)
+        working-directory: mobile/android
+        run: ./gradlew :app:assembleRelease -PreactNativeArchitectures=arm64-v8a
+
+      - name: Rename with version + commit SHA
+        id: artifact
+        shell: bash
+        working-directory: mobile
+        run: |
+          VERSION=$(node -p "require('./package.json').version")
+          SHA=${GITHUB_SHA::7}
+          cp android/app/build/outputs/apk/release/app-release.apk \
+             "IKAN-Feeder-v${VERSION}-${SHA}-arm64.apk"
+          echo "name=IKAN-Feeder-v${VERSION}-${SHA}-arm64" >> "$GITHUB_OUTPUT"
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.artifact.outputs.name }}
+          path: mobile/IKAN-Feeder-*-arm64.apk
+          retention-days: 30
+          if-no-files-found: error

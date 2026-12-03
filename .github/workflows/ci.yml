@@ -1,0 +1,109 @@
+name: CI
+
+# Continuous integration: quality gates for every pull request and
+# push to main. Independent jobs run in parallel; superseded runs on
+# the same ref are cancelled to save free-tier minutes.
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  # --- JavaScript: lint + format + backend tests ---------------------------
+  mobile-quality:
+    name: Mobile lint & format (ESLint / Prettier)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+      - run: npm ci
+      - name: ESLint
+        run: npm run lint
+      - name: Prettier format check
+        run: npm run format:check
+
+  backend-tests:
+    name: JS backend tests
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+      - run: npm ci
+      - run: node --test backend/backend.test.mjs
+
+  # --- Python: lint + tests -------------------------------------------------
+  python-quality:
+    name: Python lint & tests (Ruff / pytest)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: services
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: services/askkina/requirements.txt
+      - run: pip install -r askkina/requirements.txt ruff
+      - name: Ruff lint
+        run: python -m ruff check askkina
+      - name: AskKina tests
+        run: python -m pytest askkina/tests -q
+
+  # --- Bundle verification (no device needed) --------------------------------
+  bundle-android:
+    name: Expo bundle check (Android)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+      - run: npm ci
+      # Produces the JS bundle Metro would ship; fails on import/syntax errors.
+      - name: Export Android bundle
+        run: npx expo export --platform android
+
+  bundle-ios:
+    name: Expo bundle check (iOS)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+      - run: npm ci
+      - name: Export iOS bundle
+        run: npx expo export --platform ios

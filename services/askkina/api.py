@@ -6,7 +6,6 @@ tool-calling loop with local FAQ RAG.
 
 Run:  uvicorn askkina.api:app --reload   (from services/)
 """
-import uuid
 
 from fastapi import FastAPI
 from pydantic import BaseModel

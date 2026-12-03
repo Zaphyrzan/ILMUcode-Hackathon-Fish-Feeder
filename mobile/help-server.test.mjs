@@ -16,9 +16,12 @@ test('matches published topics, rejects unknown output, and caps calls', async (
   const server = makeServer({ key: 'test', db, dailyLimit: 2, request });
   server.listen(0, '127.0.0.1');
   await once(server, 'listening');
-  const post = question => fetch('http://127.0.0.1:' + server.address().port + '/help', {
-    method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({question})
-  });
+  const post = (question) =>
+    fetch('http://127.0.0.1:' + server.address().port + '/help', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ question }),
+    });
   try {
     assert.equal((await post('')).status, 400);
     assert.deepEqual(await (await post('Feed disconnected')).json(), { topic: 'unknown' });
@@ -26,7 +29,7 @@ test('matches published topics, rejects unknown output, and caps calls', async (
     assert.equal((await post('Over limit')).status, 429);
     assert.equal(calls, 2);
   } finally {
-    await new Promise(resolve => server.close(resolve));
+    await new Promise((resolve) => server.close(resolve));
     db.close();
   }
 });

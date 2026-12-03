@@ -21,19 +21,10 @@ function ledger() {
 export const demoHub = createSimulator(
   {
     saveRule(node, id, rule) {
-      ledger().runSync(
-        'INSERT OR REPLACE INTO rules VALUES(?,?,?)',
-        node,
-        id,
-        JSON.stringify(rule),
-      );
+      ledger().runSync('INSERT OR REPLACE INTO rules VALUES(?,?,?)', node, id, JSON.stringify(rule));
     },
     readRule(node, id) {
-      const row = ledger().getFirstSync(
-        'SELECT rule FROM rules WHERE node=? AND id=?',
-        node,
-        id,
-      );
+      const row = ledger().getFirstSync('SELECT rule FROM rules WHERE node=? AND id=?', node, id);
       return row && JSON.parse(row.rule);
     },
     record(id, node) {

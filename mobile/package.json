@@ -15,10 +15,18 @@
   },
   "scripts": {
     "test:backend": "node --test backend/backend.test.mjs",
+    "lint": "eslint .",
+    "format:check": "prettier --check .",
+    "format": "prettier --write .",
     "start": "expo start",
     "android": "expo run:android",
     "ios": "expo run:ios",
     "web": "expo start --web"
   },
-  "private": true
+  "private": true,
+  "devDependencies": {
+    "eslint": "9.39.5",
+    "eslint-config-expo": "58.0.4",
+    "prettier": "3.10.2"
+  }
 }

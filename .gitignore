@@ -49,3 +49,13 @@ Thumbs.db
 # Local-only documents (kept out of the repository intentionally)
 /ARCHITECTURE.md
 /mobile/MANUAL-TEST.md
+
+# Expo monorepo layout and local build artifacts
+/apps/mobile/android/
+/apps/mobile/ios/
+*.apk
+*.aab
+*.sqlite-wal
+*.sqlite-shm
+*.sqlite-journal
+*.tsbuildinfo
