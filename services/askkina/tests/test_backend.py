@@ -87,8 +87,11 @@ def test_form_submit_via_api_clears_workflow_state():
     assert sessions.get(sid)["workflow"] is None  # cleared after completion
 
 
-def test_mid_form_side_question_keeps_workflow():
-    sid = "test-side"
+def test_mid_form_side_question_keeps_workflow(monkeypatch):
+    # Force the offline fallback so the suite never touches the live API,
+    # even when a developer's .env has a real key configured.
+    monkeypatch.setattr("askkina.config.ILMU_API_KEY", "")
+    sid = "test-side-offline"
     session = sessions.get(sid)
     session["workflow"] = "leave_request"
     r = client.post("/api/chat", json={
@@ -96,7 +99,7 @@ def test_mid_form_side_question_keeps_workflow():
     })
     body = r.json()
     # Fallback route when no API key: still answers from FAQ…
-    assert body["metadata"]["route"] in ("faq_fallback", "llm")
+    assert body["metadata"]["route"] == "faq_fallback"
     # …and the active form survives the side question.
     assert sessions.get(sid)["workflow"] == "leave_request"
     hits = body["citations"]

@@ -129,9 +129,13 @@ def handle_message(session, message, client=None):
             reply = (f"[{top['title']}]\n{top['snippet']}\n\nSet ILMU_API_KEY to enable "
                      f"the conversational orchestrator.")
             return reply, None, hits, {"model": None, "route": "faq_fallback", "latency_ms": elapsed_ms}
-        return ("I'm offline right now. Set ILMU_API_KEY on the server to enable "
-                "conversations, or raise an IT ticket for urgent issues."),
-        None, [], {"model": None, "route": "faq_fallback", "latency_ms": elapsed_ms}
+        return (
+            "I'm offline right now. Set ILMU_API_KEY on the server to enable "
+            "conversations, or raise an IT ticket for urgent issues.",
+            None,
+            [],
+            {"model": None, "route": "faq_fallback", "latency_ms": elapsed_ms},
+        )
 
     widget = None
     try:
@@ -149,7 +153,7 @@ def handle_message(session, message, client=None):
 
             tool_calls = assistant.get("tool_calls") or []
             if not tool_calls:
-                return assistant.get("content", ""), None, citations, _meta(model, route, started)
+                return assistant.get("content", ""), widget, citations, _meta(model, route, started)
 
             # Feed every tool call back as a tool role message.
             messages.append(assistant)
@@ -167,9 +171,13 @@ def handle_message(session, message, client=None):
                     "content": result if isinstance(result, str) else str(result),
                 })
     except (httpx.HTTPError, KeyError, IndexError):
-        return ("Sorry, the assistant service is unreachable right now. "
-                "Try again shortly, or phone the IT hotline for urgent issues."),
-        None, [], _meta(model, "llm_error", started)
+        return (
+            "Sorry, the assistant service is unreachable right now. "
+            "Try again shortly, or phone the IT hotline for urgent issues.",
+            None,
+            [],
+            _meta(model, "llm_error", started),
+        )
 
     return ("I got tangled in tool calls — please rephrase."), None, citations, _meta(model, route, started)
 
