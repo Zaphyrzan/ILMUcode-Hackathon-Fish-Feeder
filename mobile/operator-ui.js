@@ -283,14 +283,15 @@ export const s = StyleSheet.create({
   notice: { backgroundColor: '#FFF3DB', padding: 14, borderRadius: 9 },
   line: { height: 1, backgroundColor: '#E9EDF2' },
   center: { alignItems: 'center', gap: 12, paddingVertical: 12 },
-  // Floating AskKina chat button, pinned above the bottom nav.
+  // Floating AskKina chat button, pinned fully above the bottom nav
+  // (nav is ~62dp tall; 78 keeps the 58dp circle clear of its border).
   fab: {
     position: 'absolute',
     right: 18,
-    bottom: 68,
-    width: 58,
-    height: 58,
-    borderRadius: 29,
+    bottom: 100,
+    width: 54,
+    height: 54,
+    borderRadius: 27,
     overflow: 'hidden',
     borderWidth: 2,
     borderColor: '#FFFFFF',
