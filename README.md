@@ -2,19 +2,21 @@
 
 IKAN Feeder is an offline-first mobile app for fish farmers. Choose a pond feeder, request a portion, and check what happened before sending more feed. Feeding history stays on the phone and can be opened at the pond without internet access.
 
-**Version 1.1.0** uses a local feeder simulator. You can try the full operator workflow on an Android arm64 phone such as the Poco F3. Physical feeder control over Bluetooth is planned.
+**Version 1.2.0** uses a local feeder simulator. You can try the full operator workflow on an Android arm64 phone such as the Poco F3. Physical feeder control over Bluetooth is planned.
 
 ## Install on Android
 
-1. Copy the project’s `IKAN-Feeder-1.1.0-arm64-simulator.apk` to your phone. If you cloned the source, you can build the APK with the commands below.
+1. Copy the project’s `IKAN-Feeder-1.2.0-arm64-simulator.apk` to your phone. If you cloned the source, you can build the APK with the commands below.
 2. Open the APK from **Files** or **Downloads** and tap **Install**. If Android prompts for permission, allow that file manager to install the APK.
 3. Open **IKAN Feeder** from the app drawer. The simulator and the English and Bahasa Melayu help guides work offline.
 
 ## Try a feed
 
-Tap **Connect to demo hub → Demo feeder**. Enter **20 g**, tap **Review feed**, and confirm. Open **History** to see the requested portion and cycle result.
+Open **Feeders → Feeder A → Manual feed**. Set the portion with the minus and plus buttons or enter grams directly. Tap **Feed now** and confirm. The **Activity** tab shows the requested portion and cycle result.
 
-To try connection recovery, select **Drop next reply** before confirming another feed. History shows **Result unknown** because the feeder may already have run. Reconnect to the demo hub and watch the same entry update to **Cycle completed**.
+To try connection recovery, turn on **More → Drop next reply** before confirming another feed. Activity shows **Result unknown** because the feeder may already have run. Reconnect to the demo hub and watch the same entry update to **Cycle completed**.
+
+You can rename a feeder, move it to a pond, and save or pause daily schedules from **Feeder details**. The simulator stores rules for review. Timed dispensing requires the real hardware.
 
 ## How it works
 

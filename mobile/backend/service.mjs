@@ -33,6 +33,11 @@ export async function openBackend(db, adapter, now = Date.now) {
   let syncing = false;
   const scheduleWrites = new Set();
   return {
+    dailySummary: (hub,start,end) => db.getAllAsync(`SELECT node,unit,count(*) cycles,sum(amount) amount
+      FROM commands WHERE hub=? AND state='completed' AND created>=? AND created<? GROUP BY node,unit`,hub,start,end),
+    recentCommands: (hub,limit=30) => db.getAllAsync('SELECT * FROM commands WHERE hub=? ORDER BY created DESC,id DESC LIMIT ?',hub,limit),
+    unresolved: hub => db.getAllAsync("SELECT * FROM commands WHERE hub=? AND state IN ('requested','accepted','unknown') AND reviewed=0",hub),
+    lastCompleted: (hub,node) => db.getFirstAsync("SELECT created FROM commands WHERE hub=? AND node=? AND state='completed' ORDER BY created DESC,id DESC LIMIT 1",hub,node),
     listFeeders: hub => db.getAllAsync(`SELECT f.hub,f.node,coalesce(l.name,f.name) name,
       coalesce(l.pond,f.pond) pond,f.reachable,f.seen,f.unit,f.maximum FROM feeders f
       LEFT JOIN labels l USING(hub,node) WHERE f.hub=? ORDER BY pond,name,node`,hub),
