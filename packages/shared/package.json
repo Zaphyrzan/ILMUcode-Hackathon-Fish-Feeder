@@ -1,0 +1,9 @@
+{
+  "name": "@ikan/shared",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Resources shared across the IKAN apps and services.",
+  "exports": {
+    "./faq.json": "./faq.json"
+  }
+}

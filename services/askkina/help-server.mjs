@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { pathToFileURL } from 'node:url';
 
-const topics = JSON.parse(readFileSync(new URL('./faq.json', import.meta.url)));
+const topics = JSON.parse(readFileSync(new URL('../../packages/shared/faq.json', import.meta.url)));
 const catalogue = topics.map(t => [t.id, t.en.q, t.ms.q].join(' | ')).join('\n');
 const valid = new Set(topics.map(t => t.id));
 

@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
-import topics from './faq.json';
+import topics from '@ikan/shared/faq.json';
 
 const endpoint = process.env.EXPO_PUBLIC_HELP_URL;
 const copy = {

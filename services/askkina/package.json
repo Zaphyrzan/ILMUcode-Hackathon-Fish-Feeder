@@ -1,0 +1,17 @@
+{
+  "name": "@ikan/askkina",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Optional Node.js help service that matches feeder questions to shared guide topics via ILMU.",
+  "main": "help-server.mjs",
+  "engines": {
+    "node": ">=22.13.0"
+  },
+  "scripts": {
+    "start": "node help-server.mjs",
+    "test": "node --test help-server.test.mjs"
+  },
+  "dependencies": {
+    "@ikan/shared": "*"
+  }
+}

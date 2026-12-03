@@ -1,0 +1,24 @@
+{
+  "name": "ikan-monorepo",
+  "version": "1.0.0",
+  "description": "IKAN Feeder is an offline-first mobile app for fish farmers. Choose a pond feeder, request a portion, and check what happened before sending more feed. Feeding history stays on the phone and can be opened at the pond without internet access.",
+  "license": "ISC",
+  "private": true,
+  "engines": {
+    "node": "^22.13.0 || ^24.3.0 || ^26.0.0 || >=27.0.0"
+  },
+  "workspaces": [
+    "apps/*",
+    "services/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "mobile": "npm run start -w @ikan/mobile",
+    "android": "npm run android -w @ikan/mobile",
+    "ios": "npm run ios -w @ikan/mobile",
+    "askkina": "npm run start -w @ikan/askkina",
+    "test": "npm run test:backend && npm run test:askkina",
+    "test:backend": "npm test -w @ikan/backend",
+    "test:askkina": "npm test -w @ikan/askkina"
+  }
+}

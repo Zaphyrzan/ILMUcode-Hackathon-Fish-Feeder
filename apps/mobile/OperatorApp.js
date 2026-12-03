@@ -12,7 +12,7 @@ import {
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { randomUUID } from 'expo-crypto';
-import { getFeederBackend } from './backend';
+import { getFeederBackend } from '@ikan/backend';
 import { demoHub, DEMO_HUB as hub } from './demoHub';
 import FeederHelp from './FeederHelp';
 import {

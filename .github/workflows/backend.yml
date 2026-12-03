@@ -10,6 +10,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
+          cache: npm
+      - name: Install dependencies
+        run: npm ci
       - name: Run SQLite and help service tests
-        working-directory: mobile
-        run: node --test backend/backend.test.mjs help-server.test.mjs
+        run: npm run test:backend && npm run test:askkina

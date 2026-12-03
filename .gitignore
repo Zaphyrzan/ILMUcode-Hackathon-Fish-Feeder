@@ -1,2 +1,48 @@
+# Dependencies
+node_modules/
+
+# Environment files and credentials
+.env
+.env.*
+*.local
+*.jks
+*.p8
+*.p12
+*.key
+*.mobileprovision
+*.pem
+
+# Local databases
+*.sqlite
+*.sqlite3
+*.db
+help-usage.sqlite*
+
+# Generated builds and native folders
+apps/mobile/.expo/
+apps/mobile/dist/
+apps/mobile/web-build/
+apps/mobile/expo-env.d.ts
+apps/mobile/.metro-health-check*
+apps/mobile/ios/
+apps/mobile/android/
+*.orig.*
+.kotlin/
+
+# TypeScript
+*.tsbuildinfo
+
+# Logs and temporary files
+npm-debug.*
+yarn-debug.*
+yarn-error.*
+*.log
+tmp/
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Local-only documents (kept out of the repository intentionally)
 /ARCHITECTURE.md
-/mobile/MANUAL-TEST.md
+apps/mobile/MANUAL-TEST.md

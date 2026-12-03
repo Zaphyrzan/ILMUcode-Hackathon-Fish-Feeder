@@ -1,5 +1,5 @@
 import { openDatabaseSync } from 'expo-sqlite';
-import { createSimulator } from './backend/simulator.mjs';
+import { createSimulator } from '@ikan/backend/simulator.mjs';
 
 // Separate from the phone's cached commands. Reconnecting can recover a lost
 // acknowledgement even when the tester restarts the app between the two steps.
