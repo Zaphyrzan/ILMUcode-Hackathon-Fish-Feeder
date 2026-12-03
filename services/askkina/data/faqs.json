@@ -1,0 +1,50 @@
+[
+  {
+    "id": "bluetooth-pairing",
+    "title": "How to connect the IKAN feeder over Bluetooth",
+    "category": "Connectivity",
+    "content": "Open More > Connect hub, then press and hold the pairing button on the ESP32 hub for 3 seconds until its LED blinks blue. In the app, tap the hub name when it appears. Keep the phone within 5 metres during pairing. If the hub does not appear, toggle phone Bluetooth off and on, then retry."
+  },
+  {
+    "id": "vpn-not-working",
+    "title": "VPN won't connect or drops repeatedly",
+    "category": "Connectivity",
+    "content": "First check that you are on a network with internet access, then reconnect from the VPN client. If it still fails, switch server region in the VPN client settings. Persistent failures usually mean your account certificate expired; request a new one from IT before raising a ticket."
+  },
+  {
+    "id": "offline-mode",
+    "title": "Using IKAN Feeder without internet",
+    "category": "App usage",
+    "content": "The app is offline-first: feeding history, feeder details and the FAQ guides are stored in SQLite on the phone and open without connectivity. Only the optional online help search and cloud sync need internet. Requests made offline are queued and reconciled when the feeder hub reconnects."
+  },
+  {
+    "id": "feeding-history",
+    "title": "Checking past feeding results and portions",
+    "category": "App usage",
+    "content": "Open Feeders, choose the feeder, then the Activity tab. Each entry shows the requested portion, the cycle result and the time. Entries marked 'Result unknown' are waiting for the hub to reconnect; they update automatically once the acknowledgement arrives."
+  },
+  {
+    "id": "it-ticket",
+    "title": "When and how to raise an IT support ticket",
+    "category": "IT support",
+    "content": "Raise a ticket for hardware failures, account lockouts, certificate renewal and software requests. Describe the device, what you were doing and any error text. Urgent outages affecting multiple users should be phoned to the IT hotline instead of a ticket."
+  },
+  {
+    "id": "leave-request",
+    "title": "Applying for annual leave",
+    "category": "HR",
+    "content": "Annual leave must be applied at least 5 working days in advance through the HR portal or this assistant. You keep 15 paid days per calendar year and up to 5 unused days carry over to March. Your manager approves requests within 2 working days."
+  },
+  {
+    "id": "room-booking",
+    "title": "Booking a meeting room",
+    "category": "Facilities",
+    "content": "Rooms are booked per half-day through this assistant or the facilities portal. Same-day bookings require phone confirmation from facilities. Projectors and video-call screens are in every room; report faulty equipment in the booking notes."
+  },
+  {
+    "id": "password-reset",
+    "title": "Resetting your account password",
+    "category": "IT support",
+    "content": "Use the self-service reset link on the login page. You need access to your registered email. If that mailbox is also locked, visit IT with your staff card; identity is verified in person before reset. Passwords must be 12+ characters with a number and a symbol."
+  }
+]

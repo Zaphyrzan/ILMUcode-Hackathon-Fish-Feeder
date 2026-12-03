@@ -1,2 +1,51 @@
+# Dependencies
+node_modules/
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# Environment files and credentials — never commit real keys
+.env
+.env.*
+!.env.example
+*.local
+*.jks
+*.p8
+*.p12
+*.key
+*.mobileprovision
+*.pem
+
+# Local databases
+*.sqlite
+*.sqlite3
+help-usage.sqlite*
+
+# Expo / Metro generated
+.expo/
+dist/
+web-build/
+expo-env.d.ts
+.metro-health-check*
+*.orig.*
+
+# Generated native folders (from expo prebuild)
+/mobile/ios/
+/mobile/android/
+
+# Logs and temporary files
+npm-debug.*
+yarn-debug.*
+yarn-error.*
+*.log
+.pytest_cache/
+tmp/
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Local-only documents (kept out of the repository intentionally)
 /ARCHITECTURE.md
 /mobile/MANUAL-TEST.md
