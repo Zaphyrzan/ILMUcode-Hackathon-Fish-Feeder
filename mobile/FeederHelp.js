@@ -112,7 +112,7 @@ function ConfirmationWidget({ widget }) {
 
 // ---------------------------------------------------------------------------
 
-export default function FeederHelp() {
+export default function FeederHelp({ embedded = false }) {
   const [lang, setLang] = useState('en');
   const [messages, setMessages] = useState([]);   // {role, text, widget?, citations?, meta?}
   const [draft, setDraft] = useState('');
@@ -179,20 +179,32 @@ export default function FeederHelp() {
       style={styles.screen}
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       keyboardVerticalOffset={90}>
-      {/* ---- header ------------------------------------------------ */}
-      <View style={styles.header}>
-        <Image source={kinaAvatar} style={styles.avatar} />
-        <View style={{ flex: 1 }}>
-          <Text style={styles.title}>{w[0]}</Text>
-          <Text style={styles.subtitle}>{endpoint ? w[1] : 'offline'}</Text>
+      {/* ---- header (hidden when embedded inside the floating chat modal) -- */}
+      {!embedded ? (
+        <View style={styles.header}>
+          <Image source={kinaAvatar} style={styles.avatar} />
+          <View style={{ flex: 1 }}>
+            <Text style={styles.title}>{w[0]}</Text>
+            <Text style={styles.subtitle}>{endpoint ? w[1] : 'offline'}</Text>
+          </View>
+          <Pressable style={styles.langBtn} onPress={() => setLang(lang === 'en' ? 'ms' : 'en')}>
+            <Text style={styles.langText}>{lang === 'en' ? 'BM' : 'EN'}</Text>
+          </Pressable>
+          <Pressable style={styles.debugBtn} onPress={() => setDebug(true)}>
+            <Text style={styles.debugBtnText}>⌘</Text>
+          </Pressable>
         </View>
-        <Pressable style={styles.langBtn} onPress={() => setLang(lang === 'en' ? 'ms' : 'en')}>
-          <Text style={styles.langText}>{lang === 'en' ? 'BM' : 'EN'}</Text>
-        </Pressable>
-        <Pressable style={styles.debugBtn} onPress={() => setDebug(true)}>
-          <Text style={styles.debugBtnText}>⌘</Text>
-        </Pressable>
-      </View>
+      ) : (
+        <View style={styles.embedBar}>
+          <Text style={styles.embedStatus}>{endpoint ? w[1] : 'offline'}</Text>
+          <Pressable style={styles.langBtn} onPress={() => setLang(lang === 'en' ? 'ms' : 'en')}>
+            <Text style={styles.langText}>{lang === 'en' ? 'BM' : 'EN'}</Text>
+          </Pressable>
+          <Pressable style={styles.debugBtn} onPress={() => setDebug(true)}>
+            <Text style={styles.debugBtnText}>⌘</Text>
+          </Pressable>
+        </View>
+      )}
 
       {/* ---- message list ------------------------------------------ */}
       <FlatList
@@ -325,6 +337,9 @@ const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: bg },
   header: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 14, paddingVertical: 10,
     borderBottomWidth: 1, borderBottomColor: '#e4eaf3', backgroundColor: '#fff' },
+  embedBar: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 14, paddingVertical: 6,
+    borderBottomWidth: 1, borderBottomColor: '#e4eaf3', backgroundColor: '#fff' },
+  embedStatus: { fontSize: 11, color: muted, flex: 1 },
   avatar: { width: 42, height: 42, borderRadius: 21, marginRight: 10, backgroundColor: '#e4eaf3' },
   title: { fontSize: 16, fontWeight: '700', color: ink },
   subtitle: { fontSize: 11, color: muted, marginTop: 2 },

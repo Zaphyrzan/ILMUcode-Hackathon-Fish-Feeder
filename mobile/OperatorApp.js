@@ -3,7 +3,10 @@ import {
   Alert,
   BackHandler,
   Image,
+  Modal,
+  Pressable,
   ScrollView,
+  StyleSheet,
   Switch,
   Text,
   TextInput,
@@ -55,6 +58,8 @@ const clock = (m) =>
 function Operator() {
   const [stack, setStack] = useState(['Dashboard']);
   const screen = stack[stack.length - 1];
+  // Floating AskKina chat overlay, reachable from any screen.
+  const [chatOpen, setChatOpen] = useState(false);
   const [nodes, setNodes] = useState([]),
     [records, setRecords] = useState([]),
     [totals, setTotals] = useState([]),
@@ -770,6 +775,39 @@ function Operator() {
           {content}
         </ScrollView>
       )}
+      {/* Floating AskKina button — bottom right, above the nav bar. */}
+      {!chatOpen && (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Open AskKina chat"
+          style={s.fab}
+          onPress={() => setChatOpen(true)}
+        >
+          <Image source={require('./assets/askkina.jpeg')} style={s.fabAvatar} />
+          <View style={s.fabDot} />
+        </Pressable>
+      )}
+      {/* Full-screen AskKina chat overlay. */}
+      <Modal
+        visible={chatOpen}
+        animationType="slide"
+        onRequestClose={() => setChatOpen(false)}
+      >
+        <SafeAreaView style={{ flex: 1, backgroundColor: '#f4f7fb' }} edges={['top', 'bottom']}>
+          <View style={s.chatBar}>
+            <Tap
+              style={s.hit}
+              label="Close chat"
+              onPress={() => setChatOpen(false)}
+            >
+              <Icon name="arrow-left" color={blue} />
+            </Tap>
+            <Text style={s.title}>AskKina</Text>
+            <View style={{ width: 36 }} />
+          </View>
+          <FeederHelp embedded />
+        </SafeAreaView>
+      </Modal>
       <View style={s.nav}>
         {tabs.map(([page, icon]) => (
           <Tap
