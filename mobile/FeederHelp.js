@@ -13,6 +13,8 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import { buildContext } from './farmContext';
+import { localFarmAnswer } from './farmAnswer';
 
 // AskKina chat backend (FastAPI). The backend returns { reply, widget,
 // citations, metadata } and drives two-lane orchestration. The endpoint is
@@ -32,13 +34,15 @@ const kinaAvatar = require('./assets/askkina.jpeg');
 const copy = {
   en: [
     'AskKina',
-    'Workplace assistant · online',
-    'Hi! Ask me anything about the feeder app, IT, HR or bookings. Try a quick prompt below.',
+    'Farm assistant · online',
+    'Hi! I can check your feeding records, explain the app and help report feeder issues. Try a quick prompt below.',
     'Message AskKina…',
-    'How do I connect the bluetooth?',
-    "My VPN isn't working",
-    'Submit an IT ticket',
-    'AskKina is unreachable right now. Offline guides are still available below.',
+    "Today's farm summary",
+    'Which feeders need attention?',
+    'When was my last feed?',
+    'Check feeding schedules',
+    'Report a feeder issue',
+    'AskKina is unreachable right now. Farm answers and guides are still available below.',
     'Retry',
     'Debug',
     'Close',
@@ -51,21 +55,23 @@ const copy = {
     'none',
     'Recent history',
     'Architecture drawer',
-    'Workplace assistant · connecting…',
-    'Workplace assistant · offline',
+    'Farm assistant · connecting…',
+    'Farm assistant · offline',
     'Check connection',
     'AskKina is taking too long to reply. The request was cancelled.',
-    'No endpoint configured in this build. Offline guides only.',
+    'No endpoint configured in this build. Farm answers and guides still work.',
   ],
   ms: [
     'AskKina',
-    'Pembantu tempat kerja · dalam talian',
-    'Hai! Tanya saya apa-apa tentang app penabur, IT, HR atau tempahan.',
+    'Pembantu ladang · dalam talian',
+    'Hai! Saya boleh semak rekod pemberian makan, terangkan aplikasi dan bantu laporkan masalah penabur. Cuba cadangan di bawah.',
     'Mesej kepada AskKina…',
-    'Bagaimana saya sambungkan bluetooth?',
-    'VPN saya tidak berfungsi',
-    'Hantar tiket IT',
-    'AskKina tidak dapat dihubungi sekarang. Panduan luar talian masih tersedia di bawah.',
+    'Ringkasan ladang hari ini',
+    'Penabur mana perlu perhatian?',
+    'Bila makan terakhir saya?',
+    'Semak jadual pemberian makan',
+    'Laporkan masalah penabur',
+    'AskKina tidak dapat dihubungi sekarang. Jawapan ladang dan panduan masih tersedia di bawah.',
     'Cuba semula',
     'Debug',
     'Tutup',
@@ -78,15 +84,23 @@ const copy = {
     'tiada',
     'Sejarah terkini',
     'Laci seni bina',
-    'Pembantu tempat kerja · menyambung…',
-    'Pembantu tempat kerja · luar talian',
+    'Pembantu ladang · menyambung…',
+    'Pembantu ladang · luar talian',
     'Semak sambungan',
     'AskKina terlalu lama membalas. Permintaan telah dibatalkan.',
-    'Tiada titik hujung dikonfigurasi dalam binaan ini. Panduan luar talian sahaja.',
+    'Tiada titik hujung dikonfigurasi dalam binaan ini. Jawapan ladang dan panduan tetap berfungsi.',
   ],
 };
 
-const QUICK_PROMPTS = ['How do I connect the bluetooth?', "My VPN isn't working", 'Submit an IT ticket'];
+// Quick prompts: each maps to a farm query the phone can answer locally
+// (Route A) — they work even with the backend offline.
+const QUICK_PROMPTS = [
+  { query: 'summary', label: 4 },
+  { query: 'offlineFeeders', label: 5 },
+  { query: 'lastFeed', label: 6 },
+  { query: 'nextSchedule', label: 7 },
+  { query: 'report_issue', label: 8 },
+];
 
 // Offline fallback: score the bundled FAQ on shared keywords and return the
 // best matching guide. Mirrors (simply) the backend's local RAG so a question
@@ -198,9 +212,23 @@ function ConfirmationWidget({ widget }) {
   );
 }
 
+// Summary card: the farm summary rendered as clean stat lines (Route A).
+function SummaryWidget({ widget }) {
+  return (
+    <View style={styles.widget}>
+      <Text style={styles.widgetTitle}>{widget.title}</Text>
+      {widget.lines.map((line, i) => (
+        <Text key={i} style={styles.summaryLine}>
+          {line}
+        </Text>
+      ))}
+    </View>
+  );
+}
+
 // ---------------------------------------------------------------------------
 
-export default function FeederHelp({ embedded = false }) {
+export default function FeederHelp({ embedded = false, getApi = null, hub = null }) {
   const [lang, setLang] = useState('en');
   const [messages, setMessages] = useState(() => [
     { role: 'assistant', text: copy.en[2], meta: { route: 'welcome' } },
@@ -266,20 +294,85 @@ export default function FeederHelp({ embedded = false }) {
   }, [probe]);
 
   const send = async (payload) => {
-    if (busy || !endpoint) return;
+    if (busy) return;
+    if (!endpoint && !payload.farmQuery && !payload.form_submission) {
+      // No backend configured and not a locally answerable query.
+      setMessages((prev) => [
+        ...prev,
+        { role: 'user', text: payload.message },
+        { role: 'assistant', text: w[24], meta: { route: 'unconfigured' } },
+      ]);
+      return;
+    }
     setBusy(true);
     setMessages((prev) => [
       ...prev,
-      { role: 'user', text: payload.form_submission ? 'Form submitted ✓' : payload.message },
+      {
+        role: 'user',
+        text: payload.form_submission
+          ? 'Form submitted ✓'
+          : payload.farmQuery
+            ? w[QUICK_PROMPTS.find((p) => p.query === payload.farmQuery)?.label ?? 4]
+            : payload.message,
+      },
     ]);
+
+    // Route A prep: build the minimal farm context on the phone. Sent with
+    // the request when online; used locally when the backend is unreachable.
+    let farmContext = null;
+    if (payload.farmQuery && getApi && hub) {
+      try {
+        farmContext = await buildContext(await getApi(), hub, payload.farmQuery, lang);
+      } catch {
+        // Feeder backend not open yet — answer without farm data rather
+        // than failing the whole turn.
+        farmContext = null;
+      }
+    }
+
+    // Offline Route A: farm queries answer locally from SQLite — zero
+    // credits, no backend needed.
+    if (farmContext && (status === 'offline' || !endpoint)) {
+      const { reply, widget, meta } = localFarmAnswer(farmContext);
+      setMessages((prev) => [
+        ...prev,
+        { role: 'assistant', text: reply, widget, meta: { ...meta, offline: true } },
+      ]);
+      setSessionMeta(meta);
+      setBusy(false);
+      return;
+    }
+
+    if (!endpoint) {
+      // No endpoint and no farm context (e.g. backend API unavailable):
+      // fall through to the FAQ-only offline answer below.
+      const topic = payload.message ? offlineAnswer(payload.message) : null;
+      setMessages((prev) => [
+        ...prev,
+        {
+          role: 'assistant',
+          text: topic ? `${w[7]}\n\n${topic[lang].q}\n${topic[lang].a}` : w[7],
+          meta: { route: topic ? 'offline_faq' : 'unconfigured' },
+        },
+      ]);
+      setBusy(false);
+      return;
+    }
+
     // AbortController so a hung backend doesn't freeze the chat forever.
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
     try {
+      const body0 = {
+        session_id: sessionRef.current,
+        message: payload.message || '',
+        ...(payload.form_submission ? { form_submission: payload.form_submission } : {}),
+        ...(farmContext ? { farm_context: farmContext } : {}),
+      };
       const response = await fetch(endpoint, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ session_id: sessionRef.current, ...payload }),
+        body: JSON.stringify(body0),
         signal: controller.signal,
       });
       if (!response.ok) throw new Error('unavailable');
@@ -300,19 +393,22 @@ export default function FeederHelp({ embedded = false }) {
     } catch (error) {
       const timedOut = error.name === 'AbortError';
       setStatus('offline');
-      // Offline fallback: try the bundled FAQ so the question still gets a
-      // useful answer while the backend is unreachable.
-      const topic = payload.message && !payload.form_submission ? offlineAnswer(payload.message) : null;
-      const base = timedOut ? w[23] : w[7];
-      const text = topic ? `${base}\n\nOffline guide — ${topic[lang].q}\n${topic[lang].a}` : base;
-      setMessages((prev) => [
-        ...prev,
-        {
-          role: 'assistant',
-          text,
-          meta: { route: timedOut ? 'timeout' : topic ? 'offline_faq' : 'error' },
-        },
-      ]);
+      // Offline fallback ladder: farm data first (if we have it), then the
+      // bundled FAQ, so the question still gets a useful answer.
+      let text = null;
+      let route = 'error';
+      let widget = null;
+      if (farmContext) {
+        const local = localFarmAnswer(farmContext);
+        text = `${w[7]}\n\n${local.reply}`;
+        route = 'offline_local_farm';
+        widget = local.widget;
+      } else {
+        const topic = payload.message && !payload.form_submission ? offlineAnswer(payload.message) : null;
+        text = topic ? `${w[7]}\n\n${topic[lang].q}\n${topic[lang].a}` : timedOut ? w[23] : w[7];
+        route = timedOut ? 'timeout' : topic ? 'offline_faq' : 'error';
+      }
+      setMessages((prev) => [...prev, { role: 'assistant', text, widget, meta: { route } }]);
     } finally {
       clearTimeout(timer);
       setBusy(false);
@@ -323,6 +419,11 @@ export default function FeederHelp({ embedded = false }) {
     if (!text.trim() || busy) return;
     setDraft('');
     send({ message: text.trim() });
+  };
+
+  const sendFarmQuery = (query) => {
+    if (busy) return;
+    send({ message: '', farmQuery: query });
   };
 
   const submitForm = (widget) => {
@@ -405,7 +506,13 @@ export default function FeederHelp({ embedded = false }) {
           ) : showChips ? (
             <View style={styles.chips}>
               {QUICK_PROMPTS.map((prompt, i) => (
-                <Pressable key={i} style={styles.chip} onPress={() => sendText(prompt)}>
+                <Pressable
+                  key={i}
+                  style={styles.chip}
+                  onPress={() =>
+                    prompt.query === 'report_issue' ? sendText(w[prompt.label]) : sendFarmQuery(prompt.query)
+                  }
+                >
                   <Text style={styles.chipText}>{copy[lang][4 + i]}</Text>
                 </Pressable>
               ))}
@@ -436,9 +543,10 @@ export default function FeederHelp({ embedded = false }) {
                     submitting={busy}
                   />
                 ) : null}
-                {item.widget?.type === 'confirmation_card' ? (
+                {item.widget?.type === 'confirmation_card' || item.widget?.type === 'issue_record' ? (
                   <ConfirmationWidget widget={item.widget} />
                 ) : null}
+                {item.widget?.type === 'summary_card' ? <SummaryWidget widget={item.widget} /> : null}
                 {/* --- citation badges ----------------------------------- */}
                 {item.citations?.length ? (
                   <View style={styles.citations}>
@@ -687,6 +795,7 @@ const styles = StyleSheet.create({
   confirmRow: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 7 },
   confirmLabel: { color: muted, fontSize: 12, flex: 0.38 },
   confirmValue: { color: ink, fontSize: 12.5, fontWeight: '600', flex: 0.62, textAlign: 'right' },
+  summaryLine: { color: ink, fontSize: 13, lineHeight: 19, marginBottom: 4 },
   confirmFooter: {
     color: muted,
     fontSize: 11,

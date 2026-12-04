@@ -1,12 +1,18 @@
-"""Lightweight local RAG over the FAQ knowledge base.
+"""Lightweight local RAG over the farm FAQ knowledge base.
 
 No embeddings, no external service: token-overlap scoring (a tiny BM25-style
-ranker) is enough for 8 short articles and keeps the prototype runnable
+ranker) is enough for ~15 short articles and keeps the prototype runnable
 offline. Each FAQ gets a stable id the UI uses for clickable source badges.
+
+The knowledge base (data/faqs.json) is shared with the mobile app and uses
+the bilingual shape {id, en: {q, a}, ms: {q, a}}. Retrieval indexes both
+languages so an English or Bahasa Melayu question matches the same article;
+citations carry the English title plus both questions for display.
 """
 import json
 import math
 import re
+
 from . import config
 
 # Very small stopword list; enough to stop "how do I" dominating the score.
@@ -23,16 +29,23 @@ def _tokens(text):
     return [t for t in _TOKEN_RE.findall(text.lower()) if t not in _STOPWORDS]
 
 
+def _text(article):
+    """Concatenate both languages' question + answer for indexing."""
+    parts = []
+    for lang in ("en", "ms"):
+        block = article.get(lang) or {}
+        parts.append(block.get("q", ""))
+        parts.append(block.get("a", ""))
+    return " ".join(parts)
+
+
 class FaqIndex:
-    """In-memory inverted index over faqs.json."""
+    """In-memory inverted index over faqs.json (bilingual)."""
 
     def __init__(self, path=config.FAQ_PATH):
         with open(path, encoding="utf-8") as fh:
             self.articles = json.load(fh)
-        self._docs = [
-            (article, _tokens(article["title"] + " " + article["content"]))
-            for article in self.articles
-        ]
+        self._docs = [(article, _tokens(_text(article))) for article in self.articles]
         # Document-frequency table for IDF weighting.
         self._df = {}
         for _, tokens in self._docs:
@@ -60,9 +73,10 @@ class FaqIndex:
         return [
             {
                 "id": article["id"],
-                "title": article["title"],
-                "category": article["category"],
-                "snippet": article["content"][:220],
+                "title": article["en"]["q"],
+                "category": "Farm guide",
+                "snippet": article["en"]["a"][:220],
+                "snippet_ms": article["ms"]["a"][:220],
                 "score": round(score, 3),
             }
             for score, article in scored[:top_k]

@@ -31,21 +31,27 @@ from . import config, rag, sessions, usage, workflows
 
 logger = logging.getLogger("askkina")
 
-SYSTEM_INSTRUCTION = """You are AskKina, the internal workplace productivity assistant for the IKAN Feeder app.
+SYSTEM_INSTRUCTION = """You are AskKina, the aquaculture assistant inside the IKAN Feeder app used by fish farmers in Malaysia.
+
+Personality: helpful, concise, friendly, professional. Your readers are farm workers, not engineers — use plain language. Reply in the language the user writes in; comfortable code-switching with conversational Malaysian expressions (BM + English). If the farm context is provided and marked simulated, treat it as simulator data and say so.
 
 Rules:
-- Ground every policy/process answer in the faq_search results. Never invent company policies. If the FAQ results do not cover the question, say so and suggest raising an IT ticket.
-- When the user wants to perform an action (IT ticket, leave request, room booking), call start_workflow(workflow_name) instead of explaining the form yourself.
+- Ground every process/troubleshooting answer in the faq_search results; never invent farm procedures. If the FAQ does not cover the question, say so and suggest reporting the issue.
+- Farm numbers (cycles, portions, timestamps, statuses) come from a structured farm context the phone computed. Report those numbers exactly; never recalculate, estimate or invent values. If data is missing, say it is missing and suggest what to check.
+- Distinguish requested portions, reported motor cycles and any physically measured feed amounts — do not present a requested amount as a measured one.
+- Acknowledge uncertainty plainly: an "unknown" result means the feeder may or may not have run. Never advise sending another portion while a result is unresolved.
+- When the user wants to report a feeder problem, call start_workflow(workflow_name) instead of explaining the form yourself.
+- Never recommend specific feeding portions or rates unless the user's own recorded data or the FAQ provides them.
+- You must never trigger physical feeding, change schedules or modify hardware settings. Physical actions belong to the operator in the app screens.
 - Keep replies short and scannable: at most 4 bullet points, no headers.
-- When an answer comes from the knowledge base, cite the FAQ title in square brackets, e.g. [VPN won't connect or drops repeatedly].
-- Be warm but efficient. You are chatting on a phone in the field."""
+- When an answer comes from the knowledge base, cite the FAQ title in square brackets, e.g. [A feeder shows offline — is it broken?]."""
 
 TOOLS = [
     {
         "type": "function",
         "function": {
             "name": "faq_search",
-            "description": "Search the internal FAQ knowledge base. Use for any policy, process or troubleshooting question before answering.",
+            "description": "Search the farm FAQ knowledge base (English and Bahasa Melayu). Use for any process, setup or troubleshooting question before answering.",
             "parameters": {
                 "type": "object",
                 "properties": {
@@ -59,12 +65,12 @@ TOOLS = [
         "type": "function",
         "function": {
             "name": "start_workflow",
-            "description": "Start an interactive workflow form. Call when the user wants to submit an IT ticket, request leave, or book a meeting room.",
+            "description": "Start an interactive workflow form. Call when the user wants to report a feeder issue.",
             "parameters": {
                 "type": "object",
                 "properties": {
                     "workflow_name": {"type": "string",
-                                      "enum": ["it_ticket", "leave_request", "room_booking"]}
+                                      "enum": ["report_issue"]}
                 },
                 "required": ["workflow_name"],
             },
