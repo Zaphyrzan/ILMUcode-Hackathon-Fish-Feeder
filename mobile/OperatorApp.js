@@ -739,7 +739,7 @@ function Operator() {
           : `Simulator · ${connected ? 'Hub connected' : 'Hub disconnected'}`}
       </Text>
       {screen === 'Help' ? (
-        <FeederHelp getApi={() => getFeederBackend(connection.activeAdapter())} hub={hub} />
+        <FeederHelp key={hub} getApi={() => getFeederBackend(connection.activeAdapter())} hub={hub} />
       ) : (
         <ScrollView key={screen} keyboardShouldPersistTaps="handled" contentContainerStyle={s.body}>
           {!!message && <Text style={s.notice}>{message}</Text>}
@@ -768,7 +768,12 @@ function Operator() {
             <Text style={s.title}>AskKina</Text>
             <View style={{ width: 36 }} />
           </View>
-          <FeederHelp embedded getApi={() => getFeederBackend(connection.activeAdapter())} hub={hub} />
+          <FeederHelp
+            key={hub}
+            embedded
+            getApi={() => getFeederBackend(connection.activeAdapter())}
+            hub={hub}
+          />
         </SafeAreaView>
       </Modal>
       <View style={s.nav}>

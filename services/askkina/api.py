@@ -250,7 +250,8 @@ def chat(request: Request, body: ChatRequest):
         )
 
     reply, widget, citations, meta = orchestrator.handle_message(
-        session, body.session_id, body.message
+        session, body.session_id, body.message,
+        snapshot=(body.farm_context or {}).get("snapshot"),
     )
     sessions.remember(body.session_id, "user", body.message)
     sessions.remember(body.session_id, "assistant", reply or "")

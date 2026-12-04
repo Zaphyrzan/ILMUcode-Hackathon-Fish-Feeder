@@ -299,3 +299,25 @@ def test_tool_loop_terminates_with_text_answer(monkeypatch):
     assert reply == "grounded answer"
     assert meta["route"] == "llm"
     assert 1 <= meta["provider_calls"] <= config.MAX_MODEL_CALLS_PER_TURN
+
+
+def test_typed_question_reaches_model_with_current_phone_records(monkeypatch):
+    monkeypatch.setattr(config, "ILMU_API_KEY", "test-key")
+    usage.reset_for_tests()
+    captured = []
+
+    def fake_chat(self, messages, model, **kwargs):
+        captured.extend(messages)
+        return {"content": "Check the latest record.", "tool_calls": []}
+
+    monkeypatch.setattr(orchestrator.ProviderCall, "chat", fake_chat)
+    question = "Why is it offline?"
+    response = client.post("/api/chat", json={
+        "session_id": "kina-context-test", "message": question,
+        "farm_context": {"snapshot": {"scope": "Pond 2", "simulated": True}},
+    })
+    assert response.status_code == 200
+    assert "AskKina" in captured[0]["content"]
+    assert captured[-1]["role"] == "user"
+    assert "Pond 2" in captured[-1]["content"]
+    assert question in captured[-1]["content"]

@@ -12,8 +12,8 @@ import {
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { buildContext } from './farmContext';
-import { localFarmAnswer } from './farmAnswer';
+import { DEMO_HUB } from './demoHub';
+import { answerRecords, language, suggestions } from './askKina.mjs';
 
 // AskKina chat backend (FastAPI). The backend returns { reply, widget,
 // citations, metadata } and drives two-lane orchestration. The endpoint is
@@ -27,41 +27,39 @@ const healthUrl = endpoint ? endpoint.replace(/\/api\/chat$/, '/api/health') : n
 // Chat turns can take a few seconds when the LLM lane is active; the health
 // probe should be snappy.
 const REQUEST_TIMEOUT_MS = 20000;
-const HEALTH_TIMEOUT_MS = 4000;
+const HEALTH_TIMEOUT_MS = 12000;
 const kinaAvatar = require('./assets/askkina.jpeg');
 
 const copy = {
   en: [
     'AskKina',
-    'Farm assistant · online',
-    'Hi! I can check your feeding records, explain the app and help report feeder issues. Try a quick prompt below.',
-    'Message AskKina…',
-    "Today's farm summary",
-    'Which feeders need attention?',
-    'When was my last feed?',
-    'Check feeding schedules',
+    'Online',
+    'Hi, I’m AskKina! How are your ponds doing? I can check your feeding records or help with a feeder. Try asking “Has Pond 2 been fed today?”',
+    'Ask me a question…',
+    'How’s today going?',
+    'Check feeder connections',
+    'When was the last feed?',
+    'What’s scheduled next?',
     'Report a feeder issue',
-    'AskKina is unreachable right now. Farm answers and guides are still available below.',
+    'I can’t reach the online service right now. I can still check your records and guides.',
     'Retry',
-    'Farm assistant · offline',
-    'AskKina is taking too long to reply. The request was cancelled.',
-    'No endpoint configured in this build. Farm answers and guides still work.',
+    'Offline',
+    'That took a little longer than expected. Please try again.',
   ],
   ms: [
     'AskKina',
-    'Pembantu ladang · dalam talian',
-    'Hai! Saya boleh semak rekod pemberian makan, terangkan aplikasi dan bantu laporkan masalah penabur. Cuba cadangan di bawah.',
-    'Mesej kepada AskKina…',
-    'Ringkasan ladang hari ini',
-    'Penabur mana perlu perhatian?',
-    'Bila makan terakhir saya?',
-    'Semak jadual pemberian makan',
+    'Dalam talian',
+    'Hai, saya AskKina! Nak semak waktu makan ikan atau ada masalah dengan penabur? Cuba tanya “Ikan di Kolam 2 dah makan hari ini?”',
+    'Tanya saya…',
+    'Ringkasan hari ini',
+    'Semak sambungan penabur',
+    'Bila kali terakhir ikan diberi makan?',
+    'Bila jadual seterusnya?',
     'Laporkan masalah penabur',
-    'AskKina tidak dapat dihubungi sekarang. Jawapan ladang dan panduan masih tersedia di bawah.',
+    'Saya tak dapat sambung sekarang. Saya masih boleh semak rekod dan panduan.',
     'Cuba semula',
-    'Pembantu ladang · luar talian',
-    'AskKina terlalu lama membalas. Permintaan telah dibatalkan.',
-    'Tiada titik hujung dikonfigurasi dalam binaan ini. Jawapan ladang dan panduan tetap berfungsi.',
+    'Luar talian',
+    'Maaf, sambungan agak lambat. Cuba sekali lagi ya.',
   ],
 };
 
@@ -217,11 +215,10 @@ export default function FeederHelp({ embedded = false, getApi = null, hub = null
   // bar and notches dynamically — no fixed offsets.
   const insets = useSafeAreaInsets();
 
-  // 'online' | 'offline' — reflects real backend availability via
-  // /api/health. The initial probe result decides; no connecting state.
-  const [status, setStatus] = useState(healthUrl ? 'offline' : 'offline');
+  const [status, setStatus] = useState(healthUrl ? 'connecting' : 'offline');
 
   // One stable session id so the backend keeps our form + history per chat.
+  const [subject, setSubject] = useState(null);
   const sessionRef = useRef(null);
   useEffect(() => {
     if (sessionRef.current == null) {
@@ -271,15 +268,9 @@ export default function FeederHelp({ embedded = false, getApi = null, hub = null
 
   const send = async (payload) => {
     if (busy) return;
-    if (!endpoint && !payload.farmQuery && !payload.form_submission) {
-      // No backend configured and not a locally answerable query.
-      setMessages((prev) => [
-        ...prev,
-        { role: 'user', text: payload.message },
-        { role: 'assistant', text: w[13], meta: { route: 'unconfigured' } },
-      ]);
-      return;
-    }
+    const replyLang = language(payload.message || '', lang);
+    if (replyLang !== lang) setLang(replyLang);
+    const words = copy[replyLang];
     setBusy(true);
     setMessages((prev) => [
       ...prev,
@@ -293,47 +284,47 @@ export default function FeederHelp({ embedded = false, getApi = null, hub = null
       },
     ]);
 
-    // Route A prep: build the minimal farm context on the phone. Sent with
-    // the request when online; used locally when the backend is unreachable.
-    let farmContext = null;
-    if (payload.farmQuery && getApi && hub) {
+    const finish = (text, route) => {
+      setMessages((prev) => [...prev, { role: 'assistant', text, meta: { route } }]);
+      setBusy(false);
+    };
+    const question = payload.message || '';
+    if (
+      !payload.form_submission &&
+      /^(hi|hello|hey|hai|salam|who are you|siapa (awak|anda)|what is your name)( askkina| kina)?[!?. ]*$/i.test(
+        question,
+      )
+    )
+      return finish(words[2], 'welcome');
+    let result = null;
+    if (getApi && hub && !payload.form_submission) {
       try {
-        farmContext = await buildContext(await getApi(), hub, payload.farmQuery, lang);
+        result = await answerRecords(
+          await getApi(),
+          hub,
+          question,
+          payload.farmQuery,
+          subject,
+          replyLang,
+          hub === DEMO_HUB,
+        );
+        setSubject(result?.memory || null);
       } catch {
-        // Feeder backend not open yet — answer without farm data rather
-        // than failing the whole turn.
-        farmContext = null;
+        return finish(
+          replyLang === 'ms'
+            ? 'Saya tak dapat baca rekod sekarang. Cuba sambungkan hab semula.'
+            : 'I couldn’t read your records. Please reconnect the hub and try again.',
+          'records_unavailable',
+        );
       }
     }
-
-    // Offline Route A: farm queries answer locally from SQLite — zero
-    // credits, no backend needed.
-    if (farmContext && (status === 'offline' || !endpoint)) {
-      const { reply, widget, meta } = localFarmAnswer(farmContext);
-      setMessages((prev) => [
-        ...prev,
-        { role: 'assistant', text: reply, widget, meta: { ...meta, offline: true } },
-      ]);
-      setBusy(false);
-      return;
-    }
-
-    if (!endpoint) {
-      // No endpoint and no farm context (e.g. backend API unavailable):
-      // fall through to the FAQ-only offline answer below.
-      const topic = payload.message ? offlineAnswer(payload.message) : null;
-      setMessages((prev) => [
-        ...prev,
-        {
-          role: 'assistant',
-          text: topic ? `${w[7]}\n\n${topic[lang].q}\n${topic[lang].a}` : w[7],
-          meta: { route: topic ? 'offline_faq' : 'unconfigured' },
-        },
-      ]);
-      setBusy(false);
-      return;
-    }
-
+    if (result?.reply) return finish(result.reply, 'local_farm');
+    const offlineReply = () => {
+      const topic = question ? offlineAnswer(question) : null;
+      const guide = topic?.[replyLang];
+      return [words[9], result?.fallback, guide?.q, guide?.a].filter(Boolean).join('\n\n');
+    };
+    if (!endpoint) return finish(offlineReply(), 'offline');
     // AbortController so a hung backend doesn't freeze the chat forever.
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
@@ -342,7 +333,7 @@ export default function FeederHelp({ embedded = false, getApi = null, hub = null
         session_id: sessionRef.current,
         message: payload.message || '',
         ...(payload.form_submission ? { form_submission: payload.form_submission } : {}),
-        ...(farmContext ? { farm_context: farmContext } : {}),
+        ...(result?.evidence ? { farm_context: { snapshot: result.evidence } } : {}),
       };
       const response = await fetch(endpoint, {
         method: 'POST',
@@ -356,7 +347,13 @@ export default function FeederHelp({ embedded = false, getApi = null, hub = null
         ...prev,
         {
           role: 'assistant',
-          text: body.reply,
+          text: [
+            result?.evidence?.simulated ? (replyLang === 'ms' ? 'Data simulasi' : 'Simulator data') : null,
+            result?.warning,
+            body.reply,
+          ]
+            .filter(Boolean)
+            .join('\n'),
           widget: body.widget,
           citations: body.citations,
           meta: body.metadata,
@@ -367,22 +364,7 @@ export default function FeederHelp({ embedded = false, getApi = null, hub = null
     } catch (error) {
       const timedOut = error.name === 'AbortError';
       setStatus('offline');
-      // Offline fallback ladder: farm data first (if we have it), then the
-      // bundled FAQ, so the question still gets a useful answer.
-      let text = null;
-      let route = 'error';
-      let widget = null;
-      if (farmContext) {
-        const local = localFarmAnswer(farmContext);
-        text = `${w[7]}\n\n${local.reply}`;
-        route = 'offline_local_farm';
-        widget = local.widget;
-      } else {
-        const topic = payload.message && !payload.form_submission ? offlineAnswer(payload.message) : null;
-        text = topic ? `${w[7]}\n\n${topic[lang].q}\n${topic[lang].a}` : timedOut ? w[12] : w[7];
-        route = timedOut ? 'timeout' : topic ? 'offline_faq' : 'error';
-      }
-      setMessages((prev) => [...prev, { role: 'assistant', text, widget, meta: { route } }]);
+      finish(offlineReply(), timedOut ? 'timeout' : 'offline');
     } finally {
       clearTimeout(timer);
       setBusy(false);
@@ -407,8 +389,15 @@ export default function FeederHelp({ embedded = false, getApi = null, hub = null
   const showChips = messages.filter((m) => m.role === 'user').length === 0 && !busy;
 
   // Plain online/offline indicator driven by real backend availability.
-  const statusText = status === 'online' ? w[1] : w[11];
-  const statusColor = status === 'online' ? green : red;
+  const statusText =
+    status === 'connecting'
+      ? lang === 'ms'
+        ? 'Menghubungkan…'
+        : 'Connecting…'
+      : status === 'online'
+        ? w[1]
+        : w[11];
+  const statusColor = status === 'connecting' ? '#475467' : status === 'online' ? green : red;
 
   return (
     <KeyboardAvoidingView style={styles.screen} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
@@ -467,6 +456,14 @@ export default function FeederHelp({ embedded = false, getApi = null, hub = null
                 </Pressable>
               ))}
             </View>
+          ) : messages.at(-1)?.meta?.route === 'local_farm' ? (
+            <View style={styles.chips}>
+              {suggestions(subject, lang).map((label) => (
+                <Pressable key={label} style={styles.chip} onPress={() => sendText(label)}>
+                  <Text style={styles.chipText}>{label}</Text>
+                </Pressable>
+              ))}
+            </View>
           ) : null
         }
         renderItem={({ item }) =>
@@ -481,7 +478,7 @@ export default function FeederHelp({ embedded = false, getApi = null, hub = null
               <Image source={kinaAvatar} style={styles.bubbleAvatar} />
               <View style={styles.bubbleColumn}>
                 <View style={[styles.bubble, styles.assistantBubble]}>
-                  <Text style={styles.assistantText}>{item.text}</Text>
+                  <Text style={styles.assistantText}>{item === messages[0] ? w[2] : item.text}</Text>
                 </View>
                 {/* --- widget renderer ----------------------------------- */}
                 {item.widget?.type === 'form' ? (
@@ -508,11 +505,6 @@ export default function FeederHelp({ embedded = false, getApi = null, hub = null
                       </View>
                     ))}
                   </View>
-                ) : null}
-                {item.meta?.route ? (
-                  <Text style={styles.metaText}>
-                    {item.meta.route} · {item.meta.model || 'no LLM'} · {item.meta.latency_ms ?? 0} ms
-                  </Text>
                 ) : null}
               </View>
             </View>
@@ -624,7 +616,6 @@ const styles = StyleSheet.create({
     marginBottom: 4,
   },
   citationText: { color: blue, fontSize: 11 },
-  metaText: { color: '#98a2b3', fontSize: 10, marginTop: 4 },
   widget: {
     backgroundColor: '#fff',
     borderRadius: 14,
