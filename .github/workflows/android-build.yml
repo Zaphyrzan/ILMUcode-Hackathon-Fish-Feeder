@@ -96,21 +96,16 @@ jobs:
           EXPO_PUBLIC_HELP_URL: ${{ steps.helpurl.outputs.url }}
         run: |
           # Two ABI-specific APKs: arm64-v8a for physical phones, x86_64 for
-          # Android emulators. Building each ABI separately (rather than a
-          # universal APK) halves each file's size. android.injected.build.abi
-          # restricts the output to one ABI per invocation.
+          # Android emulators. android.injected.build.abi restricts each
+          # invocation to one ABI; AGP then writes app-<abi>-release.apk.
           ./gradlew :app:assembleRelease \
             -PreactNativeArchitectures=arm64-v8a,x86_64 \
-            -Pandroid.injected.build.abi=arm64-v8a \
-            -Pandroid.injected.invoked.from.ide=true
-          mv app/build/outputs/apk/release/app-release.apk \
-             app/build/outputs/apk/release/app-arm64-release.apk || true
+            -Pandroid.injected.build.abi=arm64-v8a
           ./gradlew :app:assembleRelease \
             -PreactNativeArchitectures=arm64-v8a,x86_64 \
-            -Pandroid.injected.build.abi=x86_64 \
-            -Pandroid.injected.invoked.from.ide=true
-          mv app/build/outputs/apk/release/app-release.apk \
-             app/build/outputs/apk/release/app-x8664-release.apk || true
+            -Pandroid.injected.build.abi=x86_64
+          # Log what Gradle actually produced (path/naming can vary by AGP).
+          find app/build/outputs/apk -name '*.apk' -exec ls -lh {} \;
 
       - name: Confirm URL is embedded in the bundle
         if: steps.helpurl.outputs.configured == 'true'
@@ -139,11 +134,21 @@ jobs:
           else
             ONLINE="-offline"
           fi
-          ARM64="android/app/build/outputs/apk/release/app-arm64-release.apk"
-          X8664="android/app/build/outputs/apk/release/app-x8664-release.apk"
-          [ -f "$ARM64" ] || ARM64="android/app/build/outputs/apk/release/app-release.apk"
+          OUT="android/app/build/outputs/apk/release"
+          # AGP per-ABI builds emit app-<abi>-release.apk (full ABI string,
+          # e.g. app-arm64-v8a-release.apk). Match by pattern so the rename
+          # survives minor naming differences, with the universal output as
+          # the arm64 fallback.
+          ARM64=$(ls "$OUT"/*arm64*.apk 2>/dev/null | grep -v x86 | head -n1)
+          X8664=$(ls "$OUT"/*x86_64*.apk 2>/dev/null | head -n1)
+          [ -n "$ARM64" ] || ARM64="$OUT/app-release.apk"
+          if [ ! -f "$ARM64" ]; then
+            echo "::error::No APK found under $OUT — build output:"
+            ls -R "$OUT" 2>/dev/null || true
+            exit 1
+          fi
           cp "$ARM64" "IKAN-Feeder-v${VERSION}-${SHA}${ONLINE}-arm64.apk"
-          if [ -f "$X8664" ]; then
+          if [ -n "$X8664" ] && [ -f "$X8664" ]; then
             cp "$X8664" "IKAN-Feeder-v${VERSION}-${SHA}${ONLINE}-x86_64.apk"
             echo "x86_64=true" >> "$GITHUB_OUTPUT"
           else
