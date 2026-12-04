@@ -107,6 +107,9 @@ def close_client():
         _client = None
 
 
+_UNSET = object()  # sentinel: distinguish "no argument" from tools=None ("send no tools")
+
+
 class ProviderCall:
     """Accounting helper: every provider request (initial, retry, escalation)
     goes through here so the daily allowance stays honest."""
@@ -116,11 +119,12 @@ class ProviderCall:
         self.tools = tools if tools is not None else TOOLS
         self.calls = 0
 
-    def chat(self, messages, model, tools=None):
+    def chat(self, messages, model, tools=_UNSET):
         """One chat-completions call with bounded retry + escalation.
 
-        Passing tools=None sends no tool declarations, forcing a plain-text
-        answer (used for the final hop so turns always terminate).
+        `tools=None` sends NO tool declarations, forcing a plain-text answer
+        (used for the final hop so turns always terminate). The default
+        `_UNSET` uses this instance's tools.
         Raises httpx.HTTPError (or ValueError) on final failure.
         """
         client = self.client or get_client()
@@ -129,7 +133,7 @@ class ProviderCall:
             "messages": messages,
             "max_tokens": config.MAX_OUTPUT_TOKENS,
         }
-        if tools is None:
+        if tools is _UNSET:
             tools = self.tools
         if tools:
             payload["tools"] = tools
