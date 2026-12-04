@@ -69,6 +69,8 @@ jobs:
       - run: pip install -r askkina/requirements.txt ruff
       - name: Ruff lint
         run: python -m ruff check askkina
+      - name: APK packaging regression tests
+        run: python -m pytest ../.github/test_check_apk.py -q
       - name: AskKina tests
         run: python -m pytest askkina/tests -q
 

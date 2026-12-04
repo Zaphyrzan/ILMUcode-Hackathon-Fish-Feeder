@@ -11,8 +11,8 @@ IKAN helps pond operators answer a simple question after a connection drops: **d
 **[Open Android builds](https://github.com/Zaphyrzan/ILMUcode-Hackathon-Fish-Feeder/actions/workflows/android-build.yml)**
 
 1. Sign in to GitHub with an account that can access this repository. Open the latest successful **Android Build** for your branch. Check the commit if you need a specific change.
-2. On the run’s **Summary** page, scroll to **Artifacts** and select `IKAN-Feeder-v<version>-<commit>-apks`. The run summary shows whether AskKina is configured (green) or offline (yellow); offline builds carry an `-offline` name. The artifact contains **two APKs**.
-3. Extract the ZIP and pick the right file: **`-arm64.apk`** for physical Android phones, **`-x86_64.apk`** for Android emulators. Tap **Install**; if prompted, allow your file manager to install the app.
+2. Under **Artifacts**, download the ZIP ending in **arm64-v8a** for an ARM64 phone or **x86_64** for an x86 Android emulator.
+3. Extract the ZIP and install its APK. Allow installation from your file manager if prompted.
 4. Launch **IKAN Feeder**. The standalone app runs without a laptop or Expo Go.
 
 **Already have a successful run?** Download its artifact directly. Everyone on the team can reuse the same build for 30 days.
@@ -21,11 +21,12 @@ IKAN helps pond operators answer a simple question after a connection drops: **d
 
 ### Wiring AskKina into APK builds
 
-The backend URL is baked into the app bundle at build time from the GitHub repository variable `EXPO_PUBLIC_HELP_URL`:
+1. Use an existing HTTPS deployment or select **New → Blueprint** in Render, connect this repository and use [render.yaml](render.yaml). Enter a fresh `ILMU_API_KEY` in Render. The free prototype can sleep and lose local quota history on restart. Set a provider spending limit before sharing.
+2. Open the assigned service URL with `/api/health`. Check for `status: ok` and `ai_configured: true`.
+3. In [GitHub Actions variables](https://github.com/Zaphyrzan/ILMUcode-Hackathon-Fish-Feeder/settings/variables/actions), set `EXPO_PUBLIC_HELP_URL` to that service URL ending in `/api/chat`.
+4. Start a **new** Android Build and reinstall. Subsequent pushes reuse this variable. Each build checks backend health and verifies the URL and native library inside each APK. Try a free-text question to verify actual AI responses.
 
-1. Host the backend at a public HTTPS endpoint (see [AskKina backend hosting](services/README.md)).
-2. In GitHub: **Settings → Secrets and variables → Actions → Variables → New repository variable** — name `EXPO_PUBLIC_HELP_URL`, value the full URL ending in `/api/chat`, e.g. `https://your-host.example.com/api/chat`.
-3. Run **Android Build** again. The workflow validates the URL (HTTPS, correct suffix), embeds it, and the run summary confirms it. Changing the URL later requires a rebuild — it is compiled into the app, not fetched at runtime.
+Without a URL, both APKs remain downloadable as `-offline` builds. Automatic email is withheld. Select **Run workflow → offline** to deliberately distribute an offline build. A configured but unhealthy endpoint stops the online build.
 
 The `ILMU_API_KEY` is only ever a backend environment variable. It is never a GitHub variable used by builds and never enters the APK.
 
@@ -95,7 +96,7 @@ flowchart TD
     Main --> Build[Android Build]
     Manual[Manual run] --> Build
     Build --> Gradle[Expo prebuild and Gradle]
-    Gradle --> APK[Internal ARM64 APK]
+    Gradle --> APK[ARM64 and x86_64 APKs]
     APK --> Download[Actions artifact · 30 days]
 ```
 

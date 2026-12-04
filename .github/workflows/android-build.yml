@@ -1,17 +1,11 @@
 name: Android Build
-
-# Internal-testing APK builds: manual (workflow_dispatch) or automatic after
-# a successful merge to main. Produces a debug-keystore-signed ARM64 APK
-# (internal builds only, NOT production releases) and uploads it as a
-# downloadable artifact named with version + short commit SHA.
-#
-# AskKina connectivity: set the repository variable EXPO_PUBLIC_HELP_URL
-# (Settings → Secrets and variables → Actions → Variables) to the public
-# HTTPS backend URL ending in /api/chat. It is baked into the JS bundle at
-# build time. If unset, the APK builds offline (FAQ fallback only) and the
-# workflow summary says so.
 on:
   workflow_dispatch:
+    inputs:
+      offline:
+        description: Build explicitly offline APKs without hosted AskKina
+        type: boolean
+        default: false
   push:
     branches: [main]
 
@@ -24,7 +18,17 @@ permissions:
 
 jobs:
   build:
-    name: Build internal APK (arm64)
+    name: Build ${{ matrix.abi }}
+    strategy:
+      fail-fast: false
+      matrix:
+        abi: [arm64-v8a, x86_64]
+    env:
+      ABI: ${{ matrix.abi }}
+      NODE_ENV: production
+      EXPO_NO_DOTENV: '1'
+      EXPO_PUBLIC_HELP_URL: ${{ vars.EXPO_PUBLIC_HELP_URL }}
+      OFFLINE: ${{ inputs.offline || vars.EXPO_PUBLIC_HELP_URL == '' }}
     runs-on: ubuntu-latest
     # Consumed by the notify job (email distribution).
     outputs:
@@ -42,141 +46,44 @@ jobs:
           cache: npm
           cache-dependency-path: mobile/package-lock.json
 
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: "21"
 
-      - name: Install JS dependencies
-        run: npm ci
+      - name: Validate AskKina configuration
+        run: python ../.github/check_apk.py configure
 
-      # Validate the endpoint before spending build minutes. An invalid URL
-      # fails the build early with a clear message; a missing URL allows an
-      # intentionally offline build.
-      - name: Resolve and validate AskKina endpoint
-        id: helpurl
-        shell: bash
-        working-directory: .
-        env:
-          HELP_URL: ${{ vars.EXPO_PUBLIC_HELP_URL }}
-        run: |
-          if [ -z "$HELP_URL" ]; then
-            echo "configured=false" >> "$GITHUB_OUTPUT"
-            echo "::warning::EXPO_PUBLIC_HELP_URL is not set — building an OFFLINE APK (AskKina FAQ fallback only). Set it under Settings → Secrets and variables → Actions → Variables."
-            echo "### AskKina: :large_yellow_circle: OFFLINE build (no EXPO_PUBLIC_HELP_URL configured)" >> "$GITHUB_STEP_SUMMARY"
-          elif [[ ! "$HELP_URL" =~ ^https://[^\"]+/api/chat$ ]]; then
-            echo "::error::EXPO_PUBLIC_HELP_URL must be an HTTPS URL ending in /api/chat (got: $HELP_URL). Non-HTTPS URLs are rejected by Android release builds."
-            exit 1
-          else
-            echo "configured=true" >> "$GITHUB_OUTPUT"
-            echo "url=$HELP_URL" >> "$GITHUB_OUTPUT"
-            echo "### AskKina: :large_green_circle: configured — \`$HELP_URL\`" >> "$GITHUB_STEP_SUMMARY"
-          fi
+      - run: npm ci --include=dev
+      - run: npx expo prebuild --platform android --no-install
 
-      # --no-install keeps Gradle as the single dependency installer.
-      # The env var is consumed at bundle time: Metro inlines it into the
-      # release JS bundle, so the APK talks straight to the public backend.
-      - name: Expo prebuild (Android)
-        run: npx expo prebuild --platform android --no-install
-        env:
-          EXPO_PUBLIC_HELP_URL: ${{ steps.helpurl.outputs.url }}
-
-      - name: Gradle cache
-        uses: actions/cache@v4
-        with:
-          path: |
-            ~/.gradle/caches
-            ~/.gradle/wrapper
-          key: gradle-${{ runner.os }}-${{ hashFiles('mobile/package-lock.json') }}
-          restore-keys: gradle-${{ runner.os }}-
-
-      - name: Build release APKs (arm64 phones + x86_64 emulators)
+      # Separate runners prevent Gradle overwriting the other ABI's app-release.apk.
+      - name: Assemble one architecture
         working-directory: mobile/android
-        env:
-          EXPO_PUBLIC_HELP_URL: ${{ steps.helpurl.outputs.url }}
-        run: |
-          # Two ABI-specific APKs: arm64-v8a for physical phones, x86_64 for
-          # Android emulators. android.injected.build.abi restricts each
-          # invocation to one ABI; AGP then writes app-<abi>-release.apk.
-          ./gradlew :app:assembleRelease \
-            -PreactNativeArchitectures=arm64-v8a,x86_64 \
-            -Pandroid.injected.build.abi=arm64-v8a
-          ./gradlew :app:assembleRelease \
-            -PreactNativeArchitectures=arm64-v8a,x86_64 \
-            -Pandroid.injected.build.abi=x86_64
-          # Log what Gradle actually produced (path/naming can vary by AGP).
-          find app/build/outputs/apk -name '*.apk' -exec ls -lh {} \;
+        run: ./gradlew :app:assembleRelease "-PreactNativeArchitectures=$ABI" --stacktrace --max-workers=2
 
-      - name: Confirm URL is embedded in the bundle
-        if: steps.helpurl.outputs.configured == 'true'
-        shell: bash
-        working-directory: mobile
-        run: |
-          # The URL is inlined into the compiled JS; search the generated
-          # bundle assets to prove the configuration landed in these APKs.
-          if grep -rq "${{ steps.helpurl.outputs.url }}" android/app/build 2>/dev/null; then
-            echo "### AskKina endpoint embedded in APK bundle :white_check_mark:" >> "$GITHUB_STEP_SUMMARY"
-          else
-            echo "::warning::Could not locate the endpoint string in generated bundle assets; AskKina may fall back to offline mode."
-            echo "### AskKina endpoint not found in bundle :x:" >> "$GITHUB_STEP_SUMMARY"
-          fi
-
-      - name: Rename APKs with version + commit SHA
+      - name: Verify packaged libraries and AskKina URL
         id: artifact
-        shell: bash
-        working-directory: mobile
-        run: |
-          VERSION=$(node -p "require('./package.json').version")
-          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
-          SHA=${GITHUB_SHA::7}
-          if [ "${{ steps.helpurl.outputs.configured }}" = "true" ]; then
-            ONLINE=""
-          else
-            ONLINE="-offline"
-          fi
-          OUT="android/app/build/outputs/apk/release"
-          # AGP per-ABI builds emit app-<abi>-release.apk (full ABI string,
-          # e.g. app-arm64-v8a-release.apk). Match by pattern so the rename
-          # survives minor naming differences, with the universal output as
-          # the arm64 fallback.
-          ARM64=$(ls "$OUT"/*arm64*.apk 2>/dev/null | grep -v x86 | head -n1)
-          X8664=$(ls "$OUT"/*x86_64*.apk 2>/dev/null | head -n1)
-          [ -n "$ARM64" ] || ARM64="$OUT/app-release.apk"
-          if [ ! -f "$ARM64" ]; then
-            echo "::error::No APK found under $OUT — build output:"
-            ls -R "$OUT" 2>/dev/null || true
-            exit 1
-          fi
-          cp "$ARM64" "IKAN-Feeder-v${VERSION}-${SHA}${ONLINE}-arm64.apk"
-          if [ -n "$X8664" ] && [ -f "$X8664" ]; then
-            cp "$X8664" "IKAN-Feeder-v${VERSION}-${SHA}${ONLINE}-x86_64.apk"
-            echo "x86_64=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "::warning::x86_64 APK not produced; emulator users can still install the arm64 APK via ARM translation on x86_64 images."
-            echo "x86_64=false" >> "$GITHUB_OUTPUT"
-          fi
-          echo "name=IKAN-Feeder-v${VERSION}-${SHA}${ONLINE}" >> "$GITHUB_OUTPUT"
-          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
-          ls -lh IKAN-Feeder-*.apk
+        run: python ../.github/check_apk.py package
 
       - name: Upload APK artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: ${{ steps.artifact.outputs.name }}-apks
+          name: ${{ steps.artifact.outputs.name }}-${{ matrix.abi }}
           path: mobile/IKAN-Feeder-*.apk
           retention-days: 30
           if-no-files-found: error
 
   # --- APK email distribution -------------------------------------------------
-  # Runs automatically after a successful Android Build (workflow_run).
+  # Runs automatically after both Android builds succeed.
   # Separate job: an email delivery failure never invalidates the build.
   notify:
     name: Email APKs to contributors
     needs: build
-    # Skip when email is not configured, or on pushes from Dependabot
-    # (duplicate notifications for dependency churn).
+    # Never distribute an unintended offline build.
     if: >
       needs.build.result == 'success' &&
+      (vars.EXPO_PUBLIC_HELP_URL != '' || inputs.offline) &&
       github.actor != 'dependabot[bot]'
     runs-on: ubuntu-latest
     permissions:
@@ -185,7 +92,8 @@ jobs:
       - name: Download the APK artifacts
         uses: actions/download-artifact@v4
         with:
-          name: ${{ needs.build.outputs.artifact-name }}-apks
+          pattern: ${{ needs.build.outputs.artifact-name }}-*
+          merge-multiple: true
           path: apk
 
       - name: Compose and send the distribution email
@@ -220,9 +128,9 @@ jobs:
           # Two ABI-specific APKs: arm64 (phones) and x86_64 (emulators).
           ARM64=$(ls apk/*-arm64.apk 2>/dev/null | head -n1)
           X8664=$(ls apk/*-x86_64.apk 2>/dev/null | head -n1)
-          [ -n "$ARM64" ] || fail "arm64 APK not found in artifact"
+          [ -n "$ARM64" ] && [ -n "$X8664" ] || fail "Expected both APKs"
 
-          MAX_ATTACH=$((25 * 1024 * 1024))  # Gmail's practical attachment limit
+          MAX_ATTACH=$((17 * 1024 * 1024))  # Combined budget before MIME encoding
           # Attach each APK that fits; oversized ones fall back to the link.
           ATTACHES=()
           NOTES=""
@@ -231,6 +139,7 @@ jobs:
             SIZE=$(stat -c%s "$apk")
             if [ "$SIZE" -le "$MAX_ATTACH" ]; then
               ATTACHES+=("$apk")
+              MAX_ATTACH=$((MAX_ATTACH - SIZE))
               NOTES="$NOTES$(basename "$apk") (attached)\n"
             else
               NOTES="$NOTES$(basename "$apk") (too large — link below)\n"
@@ -243,7 +152,7 @@ jobs:
           export ATTACHES="$(printf '%s\n' "${ATTACHES[@]}")" MODE \
                  DATE="$(TZ=Asia/Kuala_Lumpur date '+%d %b %Y, %H:%M %Z')" \
                  SHA_SHORT="${COMMIT_SHA::7}" DOWNLOAD="${DOWNLOAD_URL}#artifacts" \
-                 BRANCH_NAME="$BRANCH" NOTES="$NOTES"
+                 BRANCH_NAME="$BRANCH" NOTES="$(printf '%b' "$NOTES")"
 
           python3 - <<'PYEOF'
           import os
@@ -265,7 +174,7 @@ jobs:
           apk_rows = ""
           for name in os.environ.get("NOTES", "").splitlines():
               label = "arm64 — for physical phones" if "arm64" in name else "x86_64 — for Android emulators"
-              delivered = "attached" if any(name in a for a in attaches) else "via download link"
+              delivered = "attached" if any(os.path.basename(a) in name for a in attaches) else "via download link"
               apk_rows += (
                   f"<tr><td style='padding:8px 0;color:#475467;font-size:13px'>{label}</td>"
                   f"<td style='padding:8px 0;font-size:13px'>{name} — {delivered}</td></tr>"
@@ -307,7 +216,8 @@ jobs:
           msg = EmailMessage()
           msg["Subject"] = f"IKAN Feeder v{version} — {build} ready ({branch}, {sha_short})"
           msg["From"] = os.environ["SMTP_FROM"]
-          msg["To"] = os.environ["SMTP_TO"]
+          msg["To"] = "undisclosed-recipients:;"
+          msg["Bcc"] = os.environ["SMTP_TO"]
           msg["Date"] = formatdate(localtime=True)
           msg.set_content(
               f"IKAN Feeder Android build\n\nVersion: v{version}\nBuild: {build}\n"
