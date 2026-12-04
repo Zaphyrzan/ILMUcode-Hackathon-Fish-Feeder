@@ -51,6 +51,37 @@ a single stateless FastAPI process, so any of these works:
 university demo that trade-off is fine. Avoid deploying raw `localhost`
 tunnels (ngrok free URLs change on restart and would force APK rebuilds).
 
+## Reliability and cost controls
+
+The backend hardens the prototype for real use. All knobs live in
+`../.env.example` with hackathon-budget defaults:
+
+| Control | Default | Effect |
+| --- | --- | --- |
+| `ASKKINA_DAILY_AI_ALLOWANCE` | 100 | Provider calls per UTC day (retries + escalations counted); persisted in SQLite, survives restarts. Exhaustion falls back to local FAQ answers — the service never hard-fails on quota. |
+| `ASKKINA_PER_CLIENT_LIMIT` / `ASKKINA_GLOBAL_LIMIT` | 20 / 60 per min | Sliding-window rate limits per session and globally |
+| `ASKKINA_MAX_CONCURRENT_AI` | 3 | Cap on simultaneous AI-lane turns |
+| `ASKKINA_MAX_MODEL_CALLS_PER_TURN` | 4 | Bounded tool hops + escalation per request |
+| `ASKKINA_AI_CALL_TIMEOUT` / `ASKKINA_MAX_RETRIES` | 30 s / 1 | Provider deadline and bounded backoff retries |
+| `ASKKINA_SESSION_TTL` / `ASKKINA_MAX_SESSIONS` | 1 h / 500 | Idle sessions dropped by a background sweeper; store bounded |
+| `ASKKINA_STATE_DB` | `askkina-state.sqlite` | Usage accounting + trimmed session history persist across restarts |
+
+Performance: one shared `httpx` client (connection reuse), FAQ retrieval runs
+locally **before** any provider call and its snippets enter the system prompt
+(most turns finish in a single provider call with no tool hops).
+
+Observability: every request logs a structured line with request id, endpoint,
+status, duration, model, provider-call count and fallback flag. Keys, headers
+and conversation content are never logged. `/api/health` reports FAQ,
+database and AI-configuration state plus remaining daily allowance — it never
+consumes credits.
+
+**Identity limitations (by design for the prototype):** sessions are opaque
+client-generated ids with no authentication; anyone who obtains an id can
+continue that conversation. History stores only role/content strings for the
+trimmed window. For a public launch, put the endpoint behind authenticated
+user ids and per-user quotas.
+
 ## Tests
 
 ```powershell
