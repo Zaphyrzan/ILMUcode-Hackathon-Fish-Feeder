@@ -15,7 +15,8 @@ import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { randomUUID } from 'expo-crypto';
 import { getFeederBackend } from './backend';
-import { demoHub, DEMO_HUB as hub } from './demoHub';
+import { demoHub } from './demoHub';
+import * as connection from './connectionManager';
 import FeederHelp from './FeederHelp';
 import {
   Icon,
@@ -37,6 +38,10 @@ import {
   s,
 } from './operator-ui';
 
+// Register the simulator adapter once; every adapter lookup (business
+// logic, AskKina) then routes through the connection manager's active mode.
+connection.registerSimulator(demoHub);
+
 const tabs = [
   ['Dashboard', 'home'],
   ['Feeders', 'box'],
@@ -56,6 +61,11 @@ function Operator() {
   const screen = stack[stack.length - 1];
   // Floating AskKina chat overlay, reachable from any screen.
   const [chatOpen, setChatOpen] = useState(false);
+  // Active connection mode ('simulator' | 'hardware') from the shared
+  // connection manager — the UI never touches the adapter directly.
+  const [mode, setMode] = useState(connection.activeMode());
+  const hub = connection.activeHubId();
+  const simulated = connection.isSimulated();
   const [nodes, setNodes] = useState([]),
     [records, setRecords] = useState([]),
     [totals, setTotals] = useState([]),
@@ -129,7 +139,7 @@ function Operator() {
     setBusy(true);
     setMessage('');
     try {
-      await work(await getFeederBackend(demoHub));
+      await work(await getFeederBackend(connection.activeAdapter()));
     } catch (error) {
       setMessage(error.message || 'Please try again.');
     } finally {
@@ -138,17 +148,29 @@ function Operator() {
     }
   }
   async function sync(api) {
-    demoHub.reconnect();
+    if (simulated) demoHub.reconnect();
     try {
       await api.sync(hub);
       await load(api);
       setConnected(true);
     } catch (error) {
-      demoHub.disconnect();
+      if (simulated) demoHub.disconnect();
       setConnected(false);
       throw error;
     }
   }
+  // Mode switches from the connection manager (Settings picker) refresh
+  // the status bar and reload the inventory under the new adapter.
+  useEffect(() => {
+    const unsubscribe = connection.onChange(() => {
+      setMode(connection.activeMode());
+      run((api) => sync(api));
+    });
+    return () => {
+      unsubscribe();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   useEffect(() => {
     let cancelled = false;
     run(async (api) => {
@@ -179,26 +201,37 @@ function Operator() {
       amount: Number(amount),
       unit: selected.unit,
     };
-    Alert.alert('Confirm simulated feed', selected.name + ' · ' + selected.pond + '\n' + amount + ' g', [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Confirm feed',
-        onPress: () =>
-          run(async (api) => {
-            if (drop) {
-              demoHub.dropNextReply();
-              setDrop(false);
-            }
-            const receipt = await api.feed(request);
-            if (receipt.state === 'unknown') {
-              demoHub.disconnect();
-              setConnected(false);
-            }
-            await load(api);
-            root('Activity');
-          }),
-      },
-    ]);
+    Alert.alert(
+      'Confirm feed',
+      selected.name +
+        ' · ' +
+        selected.pond +
+        '\n' +
+        amount +
+        ' g' +
+        (simulated ? '\n\nSimulated feeder' : ''),
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Confirm feed',
+          onPress: () =>
+            run(async (api) => {
+              // Simulator-only failure injection; hardware never simulates.
+              if (simulated && drop) {
+                demoHub.dropNextReply();
+                setDrop(false);
+              }
+              const receipt = await api.feed(request);
+              if (receipt.state === 'unknown' && simulated) {
+                demoHub.disconnect();
+                setConnected(false);
+              }
+              await load(api);
+              root('Activity');
+            }),
+        },
+      ],
+    );
   }
   function save(key, rule) {
     run(async (api) => {
@@ -243,7 +276,7 @@ function Operator() {
     ));
   const reconnect = (
     <Button disabled={busy} onPress={() => run(sync)} icon="bluetooth">
-      {connected ? 'Sync now' : 'Connect to demo hub'}
+      {connected ? 'Sync now' : simulated ? 'Connect to demo hub' : 'Connect to hub'}
     </Button>
   );
   const warning = pending.length > 0 && (
@@ -505,10 +538,18 @@ function Operator() {
               </View>
             </View>
             <Text style={s.number}>{connected ? 'Connected' : 'Disconnected'}</Text>
-            <Text style={s.text}>IKAN demo hub</Text>
+            <Text style={s.text}>
+              {mode === connection.MODE_HARDWARE ? 'Physical ESP32 hub' : 'IKAN demo hub (simulator)'}
+            </Text>
+            {mode === connection.MODE_HARDWARE ? (
+              <Text style={s.text}>
+                The feeder firmware protocol is not confirmed yet — feeding and schedules stay disabled in
+                hardware mode until it is captured.
+              </Text>
+            ) : null}
           </View>
           {reconnect}
-          {connected && (
+          {connected && simulated && (
             <Button
               outline
               onPress={() => {
@@ -535,14 +576,37 @@ function Operator() {
               onPress={() => go('Help')}
             />
           </View>
-          <Heading>Simulator settings</Heading>
+          <Heading>Connection mode</Heading>
           <View style={s.card}>
             <Row
-              title="Drop next reply"
-              sub="Simulate a lost connection after feeding."
-              value={<Switch accessibilityLabel="Drop next reply" value={drop} onValueChange={setDrop} />}
+              icon="cpu"
+              title="Simulator hub"
+              sub={mode === connection.MODE_SIMULATOR ? 'Active' : 'Demo feeders for development'}
+              onPress={() => connection.useSimulator()}
+            />
+            <Row
+              icon="bluetooth"
+              title="Physical hub (ESP32)"
+              sub={
+                mode === connection.MODE_HARDWARE
+                  ? 'Active — firmware protocol not yet confirmed'
+                  : 'Needs Bluetooth and a confirmed firmware protocol'
+              }
+              onPress={() => go('Hub connection')}
             />
           </View>
+          {simulated ? (
+            <>
+              <Heading>Simulator settings</Heading>
+              <View style={s.card}>
+                <Row
+                  title="Drop next reply"
+                  sub="Simulate a lost connection after feeding."
+                  value={<Switch accessibilityLabel="Drop next reply" value={drop} onValueChange={setDrop} />}
+                />
+              </View>
+            </>
+          ) : null}
         </>
       );
       break;
@@ -670,10 +734,12 @@ function Operator() {
           backgroundColor: '#F3F7FB',
         }}
       >
-        Simulator · {connected ? 'Hub connected' : 'Hub disconnected'}
+        {mode === connection.MODE_HARDWARE
+          ? `Hardware · ${connected ? 'Hub connected' : 'Hub disconnected'}`
+          : `Simulator · ${connected ? 'Hub connected' : 'Hub disconnected'}`}
       </Text>
       {screen === 'Help' ? (
-        <FeederHelp getApi={() => getFeederBackend(demoHub)} hub={hub} />
+        <FeederHelp getApi={() => getFeederBackend(connection.activeAdapter())} hub={hub} />
       ) : (
         <ScrollView key={screen} keyboardShouldPersistTaps="handled" contentContainerStyle={s.body}>
           {!!message && <Text style={s.notice}>{message}</Text>}
@@ -702,7 +768,7 @@ function Operator() {
             <Text style={s.title}>AskKina</Text>
             <View style={{ width: 36 }} />
           </View>
-          <FeederHelp embedded getApi={() => getFeederBackend(demoHub)} hub={hub} />
+          <FeederHelp embedded getApi={() => getFeederBackend(connection.activeAdapter())} hub={hub} />
         </SafeAreaView>
       </Modal>
       <View style={s.nav}>

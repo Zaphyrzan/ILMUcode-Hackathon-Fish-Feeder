@@ -27,4 +27,14 @@ module.exports = [
       },
     },
   },
+  {
+    // The ESP32 protocol module has a Node-side base64 fallback (used when
+    // btoa is unavailable in test contexts). Buffer only runs there.
+    files: ['esp32Protocol.js'],
+    languageOptions: {
+      globals: {
+        Buffer: 'readonly',
+      },
+    },
+  },
 ];

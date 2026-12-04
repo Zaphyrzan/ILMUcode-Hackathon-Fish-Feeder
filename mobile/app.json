@@ -18,7 +18,8 @@
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
       "package": "com.ikan.feeder",
-      "versionCode": 3
+      "versionCode": 3,
+      "permissions": ["android.permission.BLUETOOTH_SCAN", "android.permission.BLUETOOTH_CONNECT"]
     },
     "web": {
       "favicon": "./assets/favicon.png"
