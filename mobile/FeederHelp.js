@@ -14,11 +14,19 @@ import {
   View,
 } from 'react-native';
 
-// AskKina chat backend (FastAPI). The old Node help-server answered with a
-// FAQ topic id only; the new backend returns { reply, widget, citations,
-// metadata } and drives two-lane orchestration. Set EXPO_PUBLIC_HELP_URL to
-// http://<lan-ip>:8787/api/chat during development.
+// AskKina chat backend (FastAPI). The backend returns { reply, widget,
+// citations, metadata } and drives two-lane orchestration. The endpoint is
+// baked in at bundle time from EXPO_PUBLIC_HELP_URL (see .env.example):
+// - dev:  http://<lan-ip>:8787/api/chat (phone and PC on the same network)
+// - prod: https://<host>/api/chat (public HTTPS, never localhost)
 const endpoint = process.env.EXPO_PUBLIC_HELP_URL;
+// Health endpoint for the status indicator: same base URL with /api/chat
+// swapped for /api/health.
+const healthUrl = endpoint ? endpoint.replace(/\/api\/chat$/, '/api/health') : null;
+// Chat turns can take a few seconds when the LLM lane is active; the health
+// probe should be snappy.
+const REQUEST_TIMEOUT_MS = 20000;
+const HEALTH_TIMEOUT_MS = 4000;
 const kinaAvatar = require('./assets/askkina.jpeg');
 
 const copy = {
@@ -30,7 +38,7 @@ const copy = {
     'How do I connect the bluetooth?',
     "My VPN isn't working",
     'Submit an IT ticket',
-    'AskKina is unreachable. Check that the backend is running.',
+    'AskKina is unreachable right now. Offline guides are still available below.',
     'Retry',
     'Debug',
     'Close',
@@ -43,6 +51,11 @@ const copy = {
     'none',
     'Recent history',
     'Architecture drawer',
+    'Workplace assistant · connecting…',
+    'Workplace assistant · offline',
+    'Check connection',
+    'AskKina is taking too long to reply. The request was cancelled.',
+    'No endpoint configured in this build. Offline guides only.',
   ],
   ms: [
     'AskKina',
@@ -52,7 +65,7 @@ const copy = {
     'Bagaimana saya sambungkan bluetooth?',
     'VPN saya tidak berfungsi',
     'Hantar tiket IT',
-    'AskKina tidak dapat dihubungi. Pastikan backend berjalan.',
+    'AskKina tidak dapat dihubungi sekarang. Panduan luar talian masih tersedia di bawah.',
     'Cuba semula',
     'Debug',
     'Tutup',
@@ -65,10 +78,39 @@ const copy = {
     'tiada',
     'Sejarah terkini',
     'Laci seni bina',
+    'Pembantu tempat kerja · menyambung…',
+    'Pembantu tempat kerja · luar talian',
+    'Semak sambungan',
+    'AskKina terlalu lama membalas. Permintaan telah dibatalkan.',
+    'Tiada titik hujung dikonfigurasi dalam binaan ini. Panduan luar talian sahaja.',
   ],
 };
 
 const QUICK_PROMPTS = ['How do I connect the bluetooth?', "My VPN isn't working", 'Submit an IT ticket'];
+
+// Offline fallback: score the bundled FAQ on shared keywords and return the
+// best matching guide. Mirrors (simply) the backend's local RAG so a question
+// still gets a useful answer when the backend is unreachable.
+const faq = require('./faq.json');
+
+function offlineAnswer(question) {
+  const words = question.toLowerCase().match(/[a-z0-9]+/g) || [];
+  if (!words.length) return null;
+  let best = null;
+  let bestScore = 0;
+  for (const topic of faq) {
+    const haystack = (topic.en.q + ' ' + topic.en.a).toLowerCase();
+    let score = 0;
+    for (const word of words) {
+      if (word.length > 2 && haystack.includes(word)) score += 1;
+    }
+    if (score > bestScore) {
+      bestScore = score;
+      best = topic;
+    }
+  }
+  return bestScore > 0 ? best : null;
+}
 
 function Field({ field, value, onChange, error }) {
   const inputStyle = error ? styles.fieldError : styles.fieldInput;
@@ -171,6 +213,10 @@ export default function FeederHelp({ embedded = false }) {
   const listRef = useRef(null);
   const w = copy[lang];
 
+  // 'online' | 'connecting' | 'offline' | 'unconfigured' — reflects real
+  // backend availability via /api/health, not just a configured URL.
+  const [status, setStatus] = useState(healthUrl ? 'connecting' : 'unconfigured');
+
   // One stable session id so the backend keeps our form + history per chat.
   const sessionRef = useRef(null);
   useEffect(() => {
@@ -179,18 +225,62 @@ export default function FeederHelp({ embedded = false }) {
     }
   }, []);
 
+  // Probe the backend health endpoint. Returns true when reachable.
+  const probe = React.useCallback(async () => {
+    if (!healthUrl) return false;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), HEALTH_TIMEOUT_MS);
+    try {
+      const response = await fetch(healthUrl, { signal: controller.signal });
+      return response.ok;
+    } catch {
+      return false;
+    } finally {
+      clearTimeout(timer);
+    }
+  }, []);
+
+  // Health check on mount, then re-probe periodically while offline so the
+  // indicator recovers automatically when the backend comes back.
+  const statusRef = useRef(status);
+  useEffect(() => {
+    statusRef.current = status;
+  }, [status]);
+
+  useEffect(() => {
+    let active = true;
+    probe().then((ok) => {
+      if (active) setStatus(ok ? 'online' : 'offline');
+    });
+    const poll = setInterval(() => {
+      if (statusRef.current !== 'online') {
+        probe().then((ok) => {
+          if (active && ok) setStatus('online');
+        });
+      }
+    }, 15000);
+    return () => {
+      active = false;
+      clearInterval(poll);
+    };
+  }, [probe]);
+
   const send = async (payload) => {
-    if (busy) return;
+    if (busy || !endpoint) return;
     setBusy(true);
     setMessages((prev) => [
       ...prev,
       { role: 'user', text: payload.form_submission ? 'Form submitted ✓' : payload.message },
     ]);
+    // AbortController so a hung backend doesn't freeze the chat forever.
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
     try {
       const response = await fetch(endpoint, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ session_id: sessionRef.current, ...payload }),
+        signal: controller.signal,
       });
       if (!response.ok) throw new Error('unavailable');
       const body = await response.json();
@@ -206,9 +296,25 @@ export default function FeederHelp({ embedded = false }) {
       ]);
       setSessionMeta(body.metadata);
       setFormValues({});
-    } catch {
-      setMessages((prev) => [...prev, { role: 'assistant', text: w[8], meta: { route: 'error' } }]);
+      setStatus('online');
+    } catch (error) {
+      const timedOut = error.name === 'AbortError';
+      setStatus('offline');
+      // Offline fallback: try the bundled FAQ so the question still gets a
+      // useful answer while the backend is unreachable.
+      const topic = payload.message && !payload.form_submission ? offlineAnswer(payload.message) : null;
+      const base = timedOut ? w[23] : w[7];
+      const text = topic ? `${base}\n\nOffline guide — ${topic[lang].q}\n${topic[lang].a}` : base;
+      setMessages((prev) => [
+        ...prev,
+        {
+          role: 'assistant',
+          text,
+          meta: { route: timedOut ? 'timeout' : topic ? 'offline_faq' : 'error' },
+        },
+      ]);
     } finally {
+      clearTimeout(timer);
       setBusy(false);
     }
   };
@@ -226,6 +332,17 @@ export default function FeederHelp({ embedded = false }) {
   const latestForm = [...messages].reverse().find((m) => m.widget?.type === 'form');
   const showChips = messages.filter((m) => m.role === 'user').length === 0 && !busy;
 
+  // Status line driven by real backend availability. Offline offers an
+  // immediate retry instead of waiting for the periodic poll.
+  const statusText =
+    status === 'online' ? w[1] : status === 'connecting' ? w[20] : status === 'unconfigured' ? w[24] : w[21];
+  const statusColor = status === 'online' ? green : status === 'connecting' ? muted : red;
+  const checkConnection = async () => {
+    setStatus('connecting');
+    const ok = await probe();
+    setStatus(ok ? 'online' : 'offline');
+  };
+
   return (
     <KeyboardAvoidingView
       style={styles.screen}
@@ -238,8 +355,13 @@ export default function FeederHelp({ embedded = false }) {
           <Image source={kinaAvatar} style={styles.avatar} />
           <View style={{ flex: 1 }}>
             <Text style={styles.title}>{w[0]}</Text>
-            <Text style={styles.subtitle}>{endpoint ? w[1] : 'offline'}</Text>
+            <Text style={[styles.subtitle, { color: statusColor }]}>{statusText}</Text>
           </View>
+          {status === 'offline' && (
+            <Pressable style={styles.langBtn} onPress={checkConnection}>
+              <Text style={styles.langText}>{w[22]}</Text>
+            </Pressable>
+          )}
           <Pressable style={styles.langBtn} onPress={() => setLang(lang === 'en' ? 'ms' : 'en')}>
             <Text style={styles.langText}>{lang === 'en' ? 'BM' : 'EN'}</Text>
           </Pressable>
@@ -249,7 +371,12 @@ export default function FeederHelp({ embedded = false }) {
         </View>
       ) : (
         <View style={styles.embedBar}>
-          <Text style={styles.embedStatus}>{endpoint ? w[1] : 'offline'}</Text>
+          <Text style={[styles.embedStatus, { color: statusColor }]}>{statusText}</Text>
+          {status === 'offline' && (
+            <Pressable style={styles.langBtn} onPress={checkConnection}>
+              <Text style={styles.langText}>{w[22]}</Text>
+            </Pressable>
+          )}
           <Pressable style={styles.langBtn} onPress={() => setLang(lang === 'en' ? 'ms' : 'en')}>
             <Text style={styles.langText}>{lang === 'en' ? 'BM' : 'EN'}</Text>
           </Pressable>
@@ -405,7 +532,9 @@ export default function FeederHelp({ embedded = false }) {
 const blue = '#0a5ad6',
   ink = '#101828',
   muted = '#667085',
-  bg = '#f4f7fb';
+  bg = '#f4f7fb',
+  green = '#1e8e4e',
+  red = '#c0392b';
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: bg },

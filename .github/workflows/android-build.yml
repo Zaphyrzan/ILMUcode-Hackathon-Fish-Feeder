@@ -1,9 +1,15 @@
 name: Android Build
 
 # Internal-testing APK builds: manual (workflow_dispatch) or automatic after
-# a successful merge to main. Produces an unsigned-debug-signed ARM64 APK
-# (debug keystore — internal builds only, NOT production releases) and
-# uploads it as a downloadable artifact named with version + short commit SHA.
+# a successful merge to main. Produces a debug-keystore-signed ARM64 APK
+# (internal builds only, NOT production releases) and uploads it as a
+# downloadable artifact named with version + short commit SHA.
+#
+# AskKina connectivity: set the repository variable EXPO_PUBLIC_HELP_URL
+# (Settings → Secrets and variables → Actions → Variables) to the public
+# HTTPS backend URL ending in /api/chat. It is baked into the JS bundle at
+# build time. If unset, the APK builds offline (FAQ fallback only) and the
+# workflow summary says so.
 on:
   workflow_dispatch:
   push:
@@ -40,10 +46,36 @@ jobs:
       - name: Install JS dependencies
         run: npm ci
 
-      # Generate the native android/ project (not committed). --no-install
-      # keeps Gradle as the single dependency installer.
+      # Validate the endpoint before spending build minutes. An invalid URL
+      # fails the build early with a clear message; a missing URL allows an
+      # intentionally offline build.
+      - name: Resolve and validate AskKina endpoint
+        id: helpurl
+        shell: bash
+        working-directory: .
+        env:
+          HELP_URL: ${{ vars.EXPO_PUBLIC_HELP_URL }}
+        run: |
+          if [ -z "$HELP_URL" ]; then
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::EXPO_PUBLIC_HELP_URL is not set — building an OFFLINE APK (AskKina FAQ fallback only). Set it under Settings → Secrets and variables → Actions → Variables."
+            echo "### AskKina: :large_yellow_circle: OFFLINE build (no EXPO_PUBLIC_HELP_URL configured)" >> "$GITHUB_STEP_SUMMARY"
+          elif [[ ! "$HELP_URL" =~ ^https://[^\"]+/api/chat$ ]]; then
+            echo "::error::EXPO_PUBLIC_HELP_URL must be an HTTPS URL ending in /api/chat (got: $HELP_URL). Non-HTTPS URLs are rejected by Android release builds."
+            exit 1
+          else
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+            echo "url=$HELP_URL" >> "$GITHUB_OUTPUT"
+            echo "### AskKina: :large_green_circle: configured — \`$HELP_URL\`" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      # --no-install keeps Gradle as the single dependency installer.
+      # The env var is consumed at bundle time: Metro inlines it into the
+      # release JS bundle, so the APK talks straight to the public backend.
       - name: Expo prebuild (Android)
         run: npx expo prebuild --platform android --no-install
+        env:
+          EXPO_PUBLIC_HELP_URL: ${{ steps.helpurl.outputs.url }}
 
       - name: Gradle cache
         uses: actions/cache@v4
@@ -56,7 +88,23 @@ jobs:
 
       - name: Build release APK (arm64 only)
         working-directory: mobile/android
+        env:
+          EXPO_PUBLIC_HELP_URL: ${{ steps.helpurl.outputs.url }}
         run: ./gradlew :app:assembleRelease -PreactNativeArchitectures=arm64-v8a
+
+      - name: Confirm URL is embedded in the bundle
+        if: steps.helpurl.outputs.configured == 'true'
+        shell: bash
+        working-directory: mobile
+        run: |
+          # The URL is inlined into the compiled JS; search the generated
+          # bundle assets to prove the configuration landed in this APK.
+          if grep -rq "${{ steps.helpurl.outputs.url }}" android/app/build 2>/dev/null; then
+            echo "### AskKina endpoint embedded in APK bundle :white_check_mark:" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "::warning::Could not locate the endpoint string in generated bundle assets; AskKina may fall back to offline mode."
+            echo "### AskKina endpoint not found in bundle :x:" >> "$GITHUB_STEP_SUMMARY"
+          fi
 
       - name: Rename with version + commit SHA
         id: artifact
@@ -65,9 +113,14 @@ jobs:
         run: |
           VERSION=$(node -p "require('./package.json').version")
           SHA=${GITHUB_SHA::7}
+          if [ "${{ steps.helpurl.outputs.configured }}" = "true" ]; then
+            SUFFIX="-arm64"
+          else
+            SUFFIX="-offline-arm64"
+          fi
           cp android/app/build/outputs/apk/release/app-release.apk \
-             "IKAN-Feeder-v${VERSION}-${SHA}-arm64.apk"
-          echo "name=IKAN-Feeder-v${VERSION}-${SHA}-arm64" >> "$GITHUB_OUTPUT"
+             "IKAN-Feeder-v${VERSION}-${SHA}${SUFFIX}.apk"
+          echo "name=IKAN-Feeder-v${VERSION}-${SHA}${SUFFIX}" >> "$GITHUB_OUTPUT"
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4

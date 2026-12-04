@@ -11,13 +11,23 @@ IKAN helps pond operators answer a simple question after a connection drops: **d
 **[Open Android builds](https://github.com/Zaphyrzan/ILMUcode-Hackathon-Fish-Feeder/actions/workflows/android-build.yml)**
 
 1. Sign in to GitHub with an account that can access this repository. Open the latest successful **Android Build** for your branch. Check the commit if you need a specific change.
-2. On the run’s **Summary** page, scroll to **Artifacts** and select `IKAN-Feeder-v<version>-<commit>-arm64`. GitHub downloads a ZIP.
+2. On the run’s **Summary** page, scroll to **Artifacts** and select `IKAN-Feeder-v<version>-<commit>-arm64`. The run summary shows whether AskKina is configured (green) or offline (yellow). Offline builds are named `…-offline-arm64`. GitHub downloads a ZIP.
 3. Extract the ZIP. Open the **.apk** on your Android arm64 phone and tap **Install**. If prompted, allow your file manager to install the app.
 4. Launch **IKAN Feeder**. The standalone app runs without a laptop or Expo Go.
 
 **Already have a successful run?** Download its artifact directly. Everyone on the team can reuse the same build for 30 days.
 
 **Missing or expired artifact?** Once the workflow is on the default branch, a teammate with write access can select **Android Build → Run workflow**, choose the branch and start a build. Wait for the green check, then download from that run. The **CI** workflow only produces checks.
+
+### Wiring AskKina into APK builds
+
+The backend URL is baked into the app bundle at build time from the GitHub repository variable `EXPO_PUBLIC_HELP_URL`:
+
+1. Host the backend at a public HTTPS endpoint (see [AskKina backend hosting](services/README.md)).
+2. In GitHub: **Settings → Secrets and variables → Actions → Variables → New repository variable** — name `EXPO_PUBLIC_HELP_URL`, value the full URL ending in `/api/chat`, e.g. `https://your-host.example.com/api/chat`.
+3. Run **Android Build** again. The workflow validates the URL (HTTPS, correct suffix), embeds it, and the run summary confirms it. Changing the URL later requires a rebuild — it is compiled into the app, not fetched at runtime.
+
+The `ILMU_API_KEY` is only ever a backend environment variable. It is never a GitHub variable used by builds and never enters the APK.
 
 <details>
 <summary>Download from PowerShell with GitHub CLI</summary>
@@ -90,15 +100,17 @@ Run `npm run lint`, `npm run format:check` and `npm run test:backend` from `mobi
 
 **Optional AskKina service**
 
-Set `ILMU_API_KEY` in the server environment only. In a separate terminal:
+Copy `.env.example` to `.env` (git-ignored) and set `ILMU_API_KEY`. In a separate terminal:
 
 ```powershell
 cd services
 python -m pip install -r askkina/requirements.txt
-python -m uvicorn askkina.api:app --port 8787
+python -m uvicorn askkina.api:app --host 0.0.0.0 --port 8787
 ```
 
-For phone access, expose the service through a reachable HTTPS endpoint. Set `EXPO_PUBLIC_HELP_URL` to its full `/api/chat` URL before starting Expo or building the APK. The default Android workflow needs this variable wired into its build environment to enable online chat. Changing the URL requires a fresh standalone build.
+Point the app at the backend before starting Expo: set `EXPO_PUBLIC_HELP_URL` to the `/api/chat` URL reachable **from the phone** — `http://<lan-ip>:8787/api/chat` on the same Wi-Fi, or a public HTTPS URL for release builds (never `localhost`). Verify AskKina is connected by opening the chat: the header shows **online** (real health check against the backend), and the debug drawer (⌘) reports model, route and latency per reply. If it shows **offline**, the chat still answers from the bundled FAQ.
+
+For a public endpoint, host the backend per [services/README.md](services/README.md), then set `EXPO_PUBLIC_HELP_URL` as a GitHub repository variable so APK builds embed it. Changing the URL requires a fresh standalone build.
 
 <details>
 <summary>Build an internal APK locally on Windows</summary>
