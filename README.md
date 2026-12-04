@@ -29,6 +29,19 @@ The backend URL is baked into the app bundle at build time from the GitHub repos
 
 The `ILMU_API_KEY` is only ever a backend environment variable. It is never a GitHub variable used by builds and never enters the APK.
 
+### Emailing APK builds to the team
+
+After a successful build, the workflow emails the APK to the contributor list. Configure once under **Settings → Secrets and variables → Actions → Secrets** (values are never printed in logs):
+
+| Secret | Value |
+| --- | --- |
+| `SMTP_HOST` / `SMTP_PORT` | e.g. `smtp.gmail.com` / `587` |
+| `SMTP_USER` / `SMTP_PASS` | a Gmail account and an **App Password** (Google account → Security → 2-Step Verification → App passwords) |
+| `SMTP_FROM` | e.g. `ikan-builds@gmail.com` |
+| `APK_RECIPIENTS` | comma-separated emails (kept as a secret because GitHub contributor emails may be private) |
+
+Gmail's free SMTP is the delivery solution — no paid service. With no secrets configured, the build still succeeds and the run summary notes the email was skipped; an SMTP failure likewise never fails a build. APKs under 25 MB arrive as attachments; larger ones come with a GitHub Actions download link. Each email carries the app version, build name, branch, commit SHA and build date (Malaysia time). Dependabot builds are skipped to avoid duplicate notifications.
+
 <details>
 <summary>Download from PowerShell with GitHub CLI</summary>
 
