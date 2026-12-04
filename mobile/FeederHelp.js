@@ -34,7 +34,7 @@ const copy = {
   en: [
     'AskKina',
     'Online',
-    'Hi, I’m AskKina! How are your ponds doing? I can check your feeding records or help with a feeder. Try asking “Has Pond 2 been fed today?”',
+    "Hi! I'm Kina. How can I help?",
     'Ask me a question…',
     'How’s today going?',
     'Check feeder connections',
@@ -49,7 +49,7 @@ const copy = {
   ms: [
     'AskKina',
     'Dalam talian',
-    'Hai, saya AskKina! Nak semak waktu makan ikan atau ada masalah dengan penabur? Cuba tanya “Ikan di Kolam 2 dah makan hari ini?”',
+    'Hai! Saya Kina. Apa yang boleh saya bantu?',
     'Tanya saya…',
     'Ringkasan hari ini',
     'Semak sambungan penabur',

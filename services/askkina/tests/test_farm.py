@@ -317,7 +317,7 @@ def test_typed_question_reaches_model_with_current_phone_records(monkeypatch):
         "farm_context": {"snapshot": {"scope": "Pond 2", "simulated": True}},
     })
     assert response.status_code == 200
-    assert "AskKina" in captured[0]["content"]
+    assert "Your name is Kina." in captured[0]["content"]
     assert captured[-1]["role"] == "user"
     assert "Pond 2" in captured[-1]["content"]
     assert question in captured[-1]["content"]
