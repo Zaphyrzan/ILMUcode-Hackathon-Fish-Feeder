@@ -90,11 +90,27 @@ jobs:
           key: gradle-${{ runner.os }}-${{ hashFiles('mobile/package-lock.json') }}
           restore-keys: gradle-${{ runner.os }}-
 
-      - name: Build release APK (arm64 only)
+      - name: Build release APKs (arm64 phones + x86_64 emulators)
         working-directory: mobile/android
         env:
           EXPO_PUBLIC_HELP_URL: ${{ steps.helpurl.outputs.url }}
-        run: ./gradlew :app:assembleRelease -PreactNativeArchitectures=arm64-v8a
+        run: |
+          # Two ABI-specific APKs: arm64-v8a for physical phones, x86_64 for
+          # Android emulators. Building each ABI separately (rather than a
+          # universal APK) halves each file's size. android.injected.build.abi
+          # restricts the output to one ABI per invocation.
+          ./gradlew :app:assembleRelease \
+            -PreactNativeArchitectures=arm64-v8a,x86_64 \
+            -Pandroid.injected.build.abi=arm64-v8a \
+            -Pandroid.injected.invoked.from.ide=true
+          mv app/build/outputs/apk/release/app-release.apk \
+             app/build/outputs/apk/release/app-arm64-release.apk || true
+          ./gradlew :app:assembleRelease \
+            -PreactNativeArchitectures=arm64-v8a,x86_64 \
+            -Pandroid.injected.build.abi=x86_64 \
+            -Pandroid.injected.invoked.from.ide=true
+          mv app/build/outputs/apk/release/app-release.apk \
+             app/build/outputs/apk/release/app-x8664-release.apk || true
 
       - name: Confirm URL is embedded in the bundle
         if: steps.helpurl.outputs.configured == 'true'
@@ -102,7 +118,7 @@ jobs:
         working-directory: mobile
         run: |
           # The URL is inlined into the compiled JS; search the generated
-          # bundle assets to prove the configuration landed in this APK.
+          # bundle assets to prove the configuration landed in these APKs.
           if grep -rq "${{ steps.helpurl.outputs.url }}" android/app/build 2>/dev/null; then
             echo "### AskKina endpoint embedded in APK bundle :white_check_mark:" >> "$GITHUB_STEP_SUMMARY"
           else
@@ -110,7 +126,7 @@ jobs:
             echo "### AskKina endpoint not found in bundle :x:" >> "$GITHUB_STEP_SUMMARY"
           fi
 
-      - name: Rename with version + commit SHA
+      - name: Rename APKs with version + commit SHA
         id: artifact
         shell: bash
         working-directory: mobile
@@ -119,19 +135,30 @@ jobs:
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           SHA=${GITHUB_SHA::7}
           if [ "${{ steps.helpurl.outputs.configured }}" = "true" ]; then
-            SUFFIX="-arm64"
+            ONLINE=""
           else
-            SUFFIX="-offline-arm64"
+            ONLINE="-offline"
           fi
-          cp android/app/build/outputs/apk/release/app-release.apk \
-             "IKAN-Feeder-v${VERSION}-${SHA}${SUFFIX}.apk"
-          echo "name=IKAN-Feeder-v${VERSION}-${SHA}${SUFFIX}" >> "$GITHUB_OUTPUT"
+          ARM64="android/app/build/outputs/apk/release/app-arm64-release.apk"
+          X8664="android/app/build/outputs/apk/release/app-x8664-release.apk"
+          [ -f "$ARM64" ] || ARM64="android/app/build/outputs/apk/release/app-release.apk"
+          cp "$ARM64" "IKAN-Feeder-v${VERSION}-${SHA}${ONLINE}-arm64.apk"
+          if [ -f "$X8664" ]; then
+            cp "$X8664" "IKAN-Feeder-v${VERSION}-${SHA}${ONLINE}-x86_64.apk"
+            echo "x86_64=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::x86_64 APK not produced; emulator users can still install the arm64 APK via ARM translation on x86_64 images."
+            echo "x86_64=false" >> "$GITHUB_OUTPUT"
+          fi
+          echo "name=IKAN-Feeder-v${VERSION}-${SHA}${ONLINE}" >> "$GITHUB_OUTPUT"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          ls -lh IKAN-Feeder-*.apk
 
-      - name: Upload APK artifact
+      - name: Upload APK artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: ${{ steps.artifact.outputs.name }}
-          path: mobile/IKAN-Feeder-*-arm64.apk
+          name: ${{ steps.artifact.outputs.name }}-apks
+          path: mobile/IKAN-Feeder-*.apk
           retention-days: 30
           if-no-files-found: error
 
@@ -139,7 +166,7 @@ jobs:
   # Runs automatically after a successful Android Build (workflow_run).
   # Separate job: an email delivery failure never invalidates the build.
   notify:
-    name: Email APK to contributors
+    name: Email APKs to contributors
     needs: build
     # Skip when email is not configured, or on pushes from Dependabot
     # (duplicate notifications for dependency churn).
@@ -150,10 +177,10 @@ jobs:
     permissions:
       contents: read
     steps:
-      - name: Download the APK artifact
+      - name: Download the APK artifacts
         uses: actions/download-artifact@v4
         with:
-          name: ${{ needs.build.outputs.artifact-name }}
+          name: ${{ needs.build.outputs.artifact-name }}-apks
           path: apk
 
       - name: Compose and send the distribution email
@@ -185,18 +212,33 @@ jobs:
             [ -n "${!var}" ] || fail "secret $var is not configured"
           done
 
-          APK=$(ls apk/*.apk 2>/dev/null | head -n1)
-          [ -n "$APK" ] || fail "APK artifact not found"
+          # Two ABI-specific APKs: arm64 (phones) and x86_64 (emulators).
+          ARM64=$(ls apk/*-arm64.apk 2>/dev/null | head -n1)
+          X8664=$(ls apk/*-x86_64.apk 2>/dev/null | head -n1)
+          [ -n "$ARM64" ] || fail "arm64 APK not found in artifact"
 
-          SIZE=$(stat -c%s "$APK")
           MAX_ATTACH=$((25 * 1024 * 1024))  # Gmail's practical attachment limit
-          if [ "$SIZE" -le "$MAX_ATTACH" ]; then MODE="attached"; else MODE="link"; fi
-          echo "Email mode: $MODE ($(numfmt --to=iec "$SIZE") APK)"
+          # Attach each APK that fits; oversized ones fall back to the link.
+          ATTACHES=()
+          NOTES=""
+          for apk in "$ARM64" "$X8664"; do
+            [ -n "$apk" ] || continue
+            SIZE=$(stat -c%s "$apk")
+            if [ "$SIZE" -le "$MAX_ATTACH" ]; then
+              ATTACHES+=("$apk")
+              NOTES="$NOTES$(basename "$apk") (attached)\n"
+            else
+              NOTES="$NOTES$(basename "$apk") (too large — link below)\n"
+            fi
+          done
+          MODE="attached"; [ ${#ATTACHES[@]} -gt 0 ] || MODE="link"
+          echo "Email mode: $MODE"
 
           # Export the computed context for the Python composer below.
-          export ATTACH="$APK" MODE DATE="$(TZ=Asia/Kuala_Lumpur date '+%d %b %Y, %H:%M %Z')" \
+          export ATTACHES="$(printf '%s\n' "${ATTACHES[@]}")" MODE \
+                 DATE="$(TZ=Asia/Kuala_Lumpur date '+%d %b %Y, %H:%M %Z')" \
                  SHA_SHORT="${COMMIT_SHA::7}" DOWNLOAD="${DOWNLOAD_URL}#artifacts" \
-                 BRANCH_NAME="$BRANCH"
+                 BRANCH_NAME="$BRANCH" NOTES="$NOTES"
 
           python3 - <<'PYEOF'
           import os
@@ -212,17 +254,22 @@ jobs:
           sha_short = os.environ["SHA_SHORT"]
           date = os.environ["DATE"]
           download = os.environ["DOWNLOAD"]
-          attach = os.environ.get("ATTACH", "")
+          attaches = [a for a in os.environ.get("ATTACHES", "").splitlines() if a]
           mode = os.environ.get("MODE", "link")
 
-          apk_row = (
-              "<tr><td style='padding:8px 0;color:#475467;font-size:13px'>APK</td>"
-              "<td style='padding:8px 0;font-size:13px;font-weight:600'>attached to this email</td></tr>"
-              if mode == "attached" else
-              "<tr><td style='padding:8px 0;color:#475467;font-size:13px'>APK</td>"
-              "<td style='padding:8px 0;font-size:13px'>too large to attach — "
-              f"<a href='{download}'>download from GitHub Actions</a></td></tr>"
-          )
+          apk_rows = ""
+          for name in os.environ.get("NOTES", "").splitlines():
+              label = "arm64 — for physical phones" if "arm64" in name else "x86_64 — for Android emulators"
+              delivered = "attached" if any(name in a for a in attaches) else "via download link"
+              apk_rows += (
+                  f"<tr><td style='padding:8px 0;color:#475467;font-size:13px'>{label}</td>"
+                  f"<td style='padding:8px 0;font-size:13px'>{name} — {delivered}</td></tr>"
+              )
+          if not apk_rows:
+              apk_rows = (
+                  "<tr><td style='padding:8px 0;color:#475467;font-size:13px'>APKs</td>"
+                  f"<td style='padding:8px 0;font-size:13px'><a href='{download}'>download from GitHub Actions</a></td></tr>"
+              )
 
           html = f"""<div style='font-family:Segoe UI,Arial,sans-serif;max-width:560px;margin:0 auto;color:#101828'>
             <div style='background:#0a5ad6;border-radius:12px 12px 0 0;padding:24px 28px'>
@@ -241,12 +288,13 @@ jobs:
                     <td style='padding:8px 0;font-size:13px;font-family:monospace'>{sha_short}</td></tr>
                 <tr><td style='padding:8px 0;color:#475467;font-size:13px'>Built</td>
                     <td style='padding:8px 0;font-size:13px'>{date}</td></tr>
-                {apk_row}
+                {apk_rows}
               </table>
             </div>
             <p style='color:#667085;font-size:12px;margin:16px 0'>
-              Install: open the APK on your Android phone and allow installs from your file
-              manager. This is an internal debug-signed build — not a production release.
+              Phones: install the arm64 APK. Emulators: install the x86_64 APK.
+              All files are also on <a href='{download}'>GitHub Actions</a>.
+              Internal debug-signed build — not a production release.
               You received this email because you are on the IKAN Feeder contributor list.
             </p>
           </div>"""
@@ -259,13 +307,14 @@ jobs:
           msg.set_content(
               f"IKAN Feeder Android build\n\nVersion: v{version}\nBuild: {build}\n"
               f"Branch: {branch}\nCommit: {sha_short}\nBuilt: {date}\n"
-              f"APK: {'attached' if mode == 'attached' else download}\n\n"
+              f"APKs: {'attached' if attaches else download}\n"
+              f"{os.environ.get('NOTES', '')}\n"
               "Internal debug-signed build — not a production release.")
           msg.add_alternative(html, subtype="html")
-          if attach:
-              # Attach the APK AFTER add_alternative so the message keeps its
-              # multipart/alternative (text+html) body and gains the APK as a
-              # proper attachment part.
+          # Attach each APK AFTER add_alternative so the message keeps its
+          # multipart/alternative (text+html) body and gains the APKs as
+          # proper attachment parts.
+          for attach in attaches:
               with open(attach, "rb") as fh:
                   msg.add_attachment(
                       fh.read(), maintype="application",

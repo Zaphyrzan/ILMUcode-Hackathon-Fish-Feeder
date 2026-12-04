@@ -2,8 +2,8 @@
 // end-to-end review.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
+import { readFileSync } from 'node:fs';
 
 const require = createRequire(import.meta.url);
 const faq = require('./faq.json');
@@ -58,8 +58,7 @@ test('knowledge base stays bilingual', () => {
 test('the shipped FeederHelp haystack searches both languages', () => {
   // Guards the actual source (not just this copy): the offlineAnswer
   // implementation in FeederHelp.js must include the ms fields.
-  const fs = require('node:fs');
-  const src = fs.readFileSync(require.resolve('./FeederHelp.js'), 'utf8');
+  const src = readFileSync(new URL('./FeederHelp.js', import.meta.url), 'utf8');
   const haystackLine = src.split('\n').find((l) => l.includes('const haystack ='));
   assert.ok(haystackLine, 'offlineAnswer haystack not found');
   assert.match(haystackLine, /topic\.ms\.q/);

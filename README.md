@@ -11,8 +11,8 @@ IKAN helps pond operators answer a simple question after a connection drops: **d
 **[Open Android builds](https://github.com/Zaphyrzan/ILMUcode-Hackathon-Fish-Feeder/actions/workflows/android-build.yml)**
 
 1. Sign in to GitHub with an account that can access this repository. Open the latest successful **Android Build** for your branch. Check the commit if you need a specific change.
-2. On the run’s **Summary** page, scroll to **Artifacts** and select `IKAN-Feeder-v<version>-<commit>-arm64`. The run summary shows whether AskKina is configured (green) or offline (yellow). Offline builds are named `…-offline-arm64`. GitHub downloads a ZIP.
-3. Extract the ZIP. Open the **.apk** on your Android arm64 phone and tap **Install**. If prompted, allow your file manager to install the app.
+2. On the run’s **Summary** page, scroll to **Artifacts** and select `IKAN-Feeder-v<version>-<commit>-apks`. The run summary shows whether AskKina is configured (green) or offline (yellow); offline builds carry an `-offline` name. The artifact contains **two APKs**.
+3. Extract the ZIP and pick the right file: **`-arm64.apk`** for physical Android phones, **`-x86_64.apk`** for Android emulators. Tap **Install**; if prompted, allow your file manager to install the app.
 4. Launch **IKAN Feeder**. The standalone app runs without a laptop or Expo Go.
 
 **Already have a successful run?** Download its artifact directly. Everyone on the team can reuse the same build for 30 days.
@@ -49,7 +49,7 @@ From the repository root, sign in with `gh auth login` if needed. Pick the run I
 
 ```powershell
 gh run list --workflow android-build.yml --branch main --status success --limit 5
-gh run download RUN_ID --pattern "IKAN-Feeder-*-arm64" --dir "$env:USERPROFILE\Downloads\IKAN-RUN_ID"
+gh run download RUN_ID --pattern "IKAN-Feeder-*-apks" --dir "$env:USERPROFILE\Downloads\IKAN-RUN_ID"
 ```
 
 </details>

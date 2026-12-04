@@ -4,15 +4,14 @@ import {
   FlatList,
   Image,
   KeyboardAvoidingView,
-  Modal,
   Platform,
   Pressable,
-  ScrollView,
   StyleSheet,
   Text,
   TextInput,
   View,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { buildContext } from './farmContext';
 import { localFarmAnswer } from './farmAnswer';
 
@@ -44,20 +43,7 @@ const copy = {
     'Report a feeder issue',
     'AskKina is unreachable right now. Farm answers and guides are still available below.',
     'Retry',
-    'Debug',
-    'Close',
-    'Sources retrieved',
-    'Session',
-    'Model',
-    'Route',
-    'Latency',
-    'Active form',
-    'none',
-    'Recent history',
-    'Architecture drawer',
-    'Farm assistant · connecting…',
     'Farm assistant · offline',
-    'Check connection',
     'AskKina is taking too long to reply. The request was cancelled.',
     'No endpoint configured in this build. Farm answers and guides still work.',
   ],
@@ -73,20 +59,7 @@ const copy = {
     'Laporkan masalah penabur',
     'AskKina tidak dapat dihubungi sekarang. Jawapan ladang dan panduan masih tersedia di bawah.',
     'Cuba semula',
-    'Debug',
-    'Tutup',
-    'Sumber ditemui',
-    'Sesi',
-    'Model',
-    'Laluan',
-    'Pendant',
-    'Borang aktif',
-    'tiada',
-    'Sejarah terkini',
-    'Laci seni bina',
-    'Pembantu ladang · menyambung…',
     'Pembantu ladang · luar talian',
-    'Semak sambungan',
     'AskKina terlalu lama membalas. Permintaan telah dibatalkan.',
     'Tiada titik hujung dikonfigurasi dalam binaan ini. Jawapan ladang dan panduan tetap berfungsi.',
   ],
@@ -238,14 +211,15 @@ export default function FeederHelp({ embedded = false, getApi = null, hub = null
   const [draft, setDraft] = useState('');
   const [busy, setBusy] = useState(false);
   const [formValues, setFormValues] = useState({});
-  const [debug, setDebug] = useState(false);
-  const [sessionMeta, setSessionMeta] = useState(null);
   const listRef = useRef(null);
   const w = copy[lang];
+  // Safe-area insets keep the list and composer clear of the bottom nav
+  // bar and notches dynamically — no fixed offsets.
+  const insets = useSafeAreaInsets();
 
-  // 'online' | 'connecting' | 'offline' | 'unconfigured' — reflects real
-  // backend availability via /api/health, not just a configured URL.
-  const [status, setStatus] = useState(healthUrl ? 'connecting' : 'unconfigured');
+  // 'online' | 'offline' — reflects real backend availability via
+  // /api/health. The initial probe result decides; no connecting state.
+  const [status, setStatus] = useState(healthUrl ? 'offline' : 'offline');
 
   // One stable session id so the backend keeps our form + history per chat.
   const sessionRef = useRef(null);
@@ -302,7 +276,7 @@ export default function FeederHelp({ embedded = false, getApi = null, hub = null
       setMessages((prev) => [
         ...prev,
         { role: 'user', text: payload.message },
-        { role: 'assistant', text: w[24], meta: { route: 'unconfigured' } },
+        { role: 'assistant', text: w[13], meta: { route: 'unconfigured' } },
       ]);
       return;
     }
@@ -340,7 +314,6 @@ export default function FeederHelp({ embedded = false, getApi = null, hub = null
         ...prev,
         { role: 'assistant', text: reply, widget, meta: { ...meta, offline: true } },
       ]);
-      setSessionMeta(meta);
       setBusy(false);
       return;
     }
@@ -389,7 +362,6 @@ export default function FeederHelp({ embedded = false, getApi = null, hub = null
           meta: body.metadata,
         },
       ]);
-      setSessionMeta(body.metadata);
       setFormValues({});
       setStatus('online');
     } catch (error) {
@@ -407,7 +379,7 @@ export default function FeederHelp({ embedded = false, getApi = null, hub = null
         widget = local.widget;
       } else {
         const topic = payload.message && !payload.form_submission ? offlineAnswer(payload.message) : null;
-        text = topic ? `${w[7]}\n\n${topic[lang].q}\n${topic[lang].a}` : timedOut ? w[23] : w[7];
+        text = topic ? `${w[7]}\n\n${topic[lang].q}\n${topic[lang].a}` : timedOut ? w[12] : w[7];
         route = timedOut ? 'timeout' : topic ? 'offline_faq' : 'error';
       }
       setMessages((prev) => [...prev, { role: 'assistant', text, widget, meta: { route } }]);
@@ -432,26 +404,14 @@ export default function FeederHelp({ embedded = false, getApi = null, hub = null
     send({ message: '', form_submission: { workflow: widget.workflow, values: formValues } });
   };
 
-  const latestForm = [...messages].reverse().find((m) => m.widget?.type === 'form');
   const showChips = messages.filter((m) => m.role === 'user').length === 0 && !busy;
 
-  // Status line driven by real backend availability. Offline offers an
-  // immediate retry instead of waiting for the periodic poll.
-  const statusText =
-    status === 'online' ? w[1] : status === 'connecting' ? w[20] : status === 'unconfigured' ? w[24] : w[21];
-  const statusColor = status === 'online' ? green : status === 'connecting' ? muted : red;
-  const checkConnection = async () => {
-    setStatus('connecting');
-    const ok = await probe();
-    setStatus(ok ? 'online' : 'offline');
-  };
+  // Plain online/offline indicator driven by real backend availability.
+  const statusText = status === 'online' ? w[1] : w[11];
+  const statusColor = status === 'online' ? green : red;
 
   return (
-    <KeyboardAvoidingView
-      style={styles.screen}
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      keyboardVerticalOffset={90}
-    >
+    <KeyboardAvoidingView style={styles.screen} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       {/* ---- header (hidden when embedded inside the floating chat modal) -- */}
       {!embedded ? (
         <View style={styles.header}>
@@ -460,42 +420,30 @@ export default function FeederHelp({ embedded = false, getApi = null, hub = null
             <Text style={styles.title}>{w[0]}</Text>
             <Text style={[styles.subtitle, { color: statusColor }]}>{statusText}</Text>
           </View>
-          {status === 'offline' && (
-            <Pressable style={styles.langBtn} onPress={checkConnection}>
-              <Text style={styles.langText}>{w[22]}</Text>
-            </Pressable>
-          )}
           <Pressable style={styles.langBtn} onPress={() => setLang(lang === 'en' ? 'ms' : 'en')}>
             <Text style={styles.langText}>{lang === 'en' ? 'BM' : 'EN'}</Text>
-          </Pressable>
-          <Pressable style={styles.debugBtn} onPress={() => setDebug(true)}>
-            <Text style={styles.debugBtnText}>⌘</Text>
           </Pressable>
         </View>
       ) : (
         <View style={styles.embedBar}>
           <Text style={[styles.embedStatus, { color: statusColor }]}>{statusText}</Text>
-          {status === 'offline' && (
-            <Pressable style={styles.langBtn} onPress={checkConnection}>
-              <Text style={styles.langText}>{w[22]}</Text>
-            </Pressable>
-          )}
           <Pressable style={styles.langBtn} onPress={() => setLang(lang === 'en' ? 'ms' : 'en')}>
             <Text style={styles.langText}>{lang === 'en' ? 'BM' : 'EN'}</Text>
-          </Pressable>
-          <Pressable style={styles.debugBtn} onPress={() => setDebug(true)}>
-            <Text style={styles.debugBtnText}>⌘</Text>
           </Pressable>
         </View>
       )}
 
       {/* ---- message list ------------------------------------------ */}
+      {/* flex:1 layout + inset-aware padding keeps bubbles clear of the
+          composer and the bottom nav bar on every screen size — no fixed
+          offsets that drift on different devices. */}
       <FlatList
         ref={listRef}
         data={messages}
         keyExtractor={(_, i) => String(i)}
         onContentSizeChange={() => listRef.current?.scrollToEnd?.({ animated: true })}
-        contentContainerStyle={styles.list}
+        contentContainerStyle={[styles.list, { paddingBottom: 8 + (embedded ? 0 : insets.bottom) }]}
+        style={{ flex: 1 }}
         keyboardShouldPersistTaps="handled"
         ListFooterComponent={
           busy ? (
@@ -573,7 +521,10 @@ export default function FeederHelp({ embedded = false, getApi = null, hub = null
       />
 
       {/* ---- composer ---------------------------------------------- */}
-      <View style={styles.composer}>
+      {/* Inset-aware bottom padding keeps the composer clear of the bottom
+          nav bar / gesture bar dynamically on every device. In the floating
+          modal the parent SafeAreaView already applies the inset. */}
+      <View style={[styles.composer, { paddingBottom: 10 + (embedded ? 0 : insets.bottom) }]}>
         <TextInput
           style={styles.input}
           value={draft}
@@ -591,50 +542,6 @@ export default function FeederHelp({ embedded = false, getApi = null, hub = null
           <Text style={styles.sendText}>↑</Text>
         </Pressable>
       </View>
-
-      {/* ---- architecture / debug drawer --------------------------- */}
-      <Modal visible={debug} transparent animationType="slide" onRequestClose={() => setDebug(false)}>
-        <View style={styles.modalOverlay}>
-          <View style={styles.drawer}>
-            <View style={styles.drawerHeader}>
-              <Text style={styles.drawerTitle}>{w[19]}</Text>
-              <Pressable onPress={() => setDebug(false)}>
-                <Text style={styles.drawerClose}>{w[10]}</Text>
-              </Pressable>
-            </View>
-            <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: 30 }}>
-              <Text style={styles.drawerLabel}>{w[14]}</Text>
-              <Text style={styles.drawerValue}>{sessionMeta?.model || '—'}</Text>
-              <Text style={styles.drawerLabel}>{w[15]}</Text>
-              <Text style={styles.drawerValue}>{sessionMeta?.route || '—'}</Text>
-              <Text style={styles.drawerLabel}>{w[16]}</Text>
-              <Text style={styles.drawerValue}>
-                {sessionMeta?.latency_ms != null ? sessionMeta.latency_ms + ' ms' : '—'}
-              </Text>
-              <Text style={styles.drawerLabel}>{w[17]}</Text>
-              <Text style={styles.drawerValue}>{latestForm?.widget?.title || w[18]}</Text>
-              <Text style={styles.drawerLabel}>{w[12]}</Text>
-              {messages
-                .flatMap((m) => m.citations || [])
-                .slice(0, 6)
-                .map((c, i) => (
-                  <View key={i} style={styles.debugCitation}>
-                    <Text style={styles.debugCitationText} numberOfLines={2}>
-                      {c.title}
-                    </Text>
-                    <Text style={styles.debugScore}>score {c.score}</Text>
-                  </View>
-                ))}
-              <Text style={styles.drawerLabel}>{w[20 - 1]}</Text>
-              {messages.slice(-6).map((m, i) => (
-                <Text key={i} style={styles.historyLine} numberOfLines={1}>
-                  {m.role === 'user' ? 'you' : 'kina'}: {m.text.replace(/\n/g, ' ')}
-                </Text>
-              ))}
-            </ScrollView>
-          </View>
-        </View>
-      </Modal>
     </KeyboardAvoidingView>
   );
 }
@@ -679,15 +586,6 @@ const styles = StyleSheet.create({
     marginRight: 6,
   },
   langText: { color: blue, fontSize: 12, fontWeight: '600' },
-  debugBtn: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
-    backgroundColor: '#eef2f8',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  debugBtnText: { fontSize: 15, color: blue },
   list: { padding: 12, paddingBottom: 8 },
   bubbleAssistant: { flexDirection: 'row', alignSelf: 'flex-start', maxWidth: '88%', marginBottom: 12 },
   bubbleAvatar: { width: 26, height: 26, borderRadius: 13, marginRight: 8, marginTop: 2 },
@@ -837,45 +735,4 @@ const styles = StyleSheet.create({
   },
   sendBtnDisabled: { backgroundColor: '#b7cdf1' },
   sendText: { color: '#fff', fontSize: 18, fontWeight: '700' },
-  modalOverlay: { flex: 1, backgroundColor: 'rgba(16,24,40,0.4)', justifyContent: 'flex-end' },
-  drawer: {
-    backgroundColor: '#fff',
-    borderTopLeftRadius: 20,
-    borderTopRightRadius: 20,
-    maxHeight: '70%',
-    paddingHorizontal: 18,
-    paddingTop: 14,
-    paddingBottom: 20,
-  },
-  drawerHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 10,
-  },
-  drawerTitle: { fontSize: 15, fontWeight: '700', color: ink },
-  drawerClose: { color: blue, fontSize: 13, fontWeight: '600' },
-  drawerLabel: {
-    fontSize: 10.5,
-    fontWeight: '700',
-    color: muted,
-    marginTop: 14,
-    marginBottom: 3,
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
-  },
-  drawerValue: { fontSize: 13.5, color: ink },
-  debugCitation: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    backgroundColor: '#f7f9fc',
-    borderRadius: 8,
-    paddingHorizontal: 9,
-    paddingVertical: 6,
-    marginBottom: 5,
-  },
-  debugCitationText: { color: ink, fontSize: 11.5, flex: 1, marginRight: 8 },
-  debugScore: { color: blue, fontSize: 10.5, fontWeight: '600' },
-  historyLine: { color: muted, fontSize: 11.5, marginBottom: 3 },
 });
