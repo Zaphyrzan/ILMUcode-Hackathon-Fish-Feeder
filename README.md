@@ -46,9 +46,10 @@ gh run download RUN_ID --pattern "IKAN-Feeder-*-arm64" --dir "$env:USERPROFILE\D
 | Task | What to do |
 | --- | --- |
 | Feed a pond | Open **Feeders → Feeder A → Manual feed**, choose a portion and confirm **Feed now**. Check **Activity** for the result. |
-| Recover a lost reply | Enable **More → Drop next reply**, then feed again. Reconnect after **Result unknown**. The original entry updates without sending a second feed. |
+| Recover a lost reply | Enable **More → Drop next reply**, feed again, then reconnect after **Result unknown**. The original entry updates without sending a second feed. |
 | Plan a feeding time | Open **Feeder details → Feeding schedule**. The simulator saves daily rules for review. Timed dispensing requires hardware. |
-| AskKina | Tap the floating assistant. With a configured backend, try a cited FAQ answer or a sample IT ticket, leave request or room booking. Form submissions are simulated. |
+| Farm status by chat | Tap the floating **AskKina** button. Quick prompts answer from the phone's own records — today's summary, offline feeders, last feed, schedules — even with the backend offline. Free-text questions use the LLM when online, or fall back to the bundled guides. |
+| Report a feeder issue | In AskKina, tap **Report a feeder issue** → fill pond, feeder, problem and description. The record is saved on the phone for handover to the technician. |
 
 ## How the app works
 
@@ -59,10 +60,13 @@ flowchart LR
     Feed <--> Sim[Local hub simulator]
     Feed -. Planned BLE .-> Hub[ESP32 hub]
     Hub <-->|LoRa| Nodes[Pond feeders]
-    App -->|Optional HTTPS| Chat[AskKina · FastAPI]
-    Chat --> FAQ[FAQ and forms]
+    App -->|Minimal farm context| Chat[AskKina · FastAPI]
+    Chat --> RouteA[Local farm answers · 0 credits]
+    Chat --> FAQ[FAQ RAG]
     Chat --> ILMU[ILMU model]
 ```
+
+AskKina routing: farm-status questions are answered from structured context the phone computes locally (Route A — offline, free); process questions come from the bilingual farm FAQ (Route B — offline); free-text interpretation and explanations use ILMU (Route C — online, quota-limited); anything missing is stated as missing (Route D). The app never uploads the whole database — only the minimal blocks a question needs.
 
 ## CI and Android delivery
 

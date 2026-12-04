@@ -1,6 +1,8 @@
 # AskKina backend
 
-FastAPI service powering the AskKina chat: two-lane orchestration (deterministic workflows + ILMU LLM turns with local FAQ RAG). See the root README for the architecture.
+FastAPI service powering the AskKina farm assistant. Routing: farm-status questions are answered from the minimal structured context the phone computes (Route A — zero provider calls); process questions use bilingual FAQ RAG (Route B / tools for Route C); free-text interpretation goes to ILMU with quota controls. See the root README for the architecture.
+
+**Supported farm questions** (Route A, offline): today's farm summary, have-I-fed-today, offline feeders, completed cycles, last feeding time, unresolved feeding attempts, next confirmed schedule, sensor readings — all answered from phone-recorded data, clearly labelled as simulator data in demo builds. **Known limitation:** the LLM lane (Route C) needs internet and consumes quota; the phone's free-text handling falls back to the bundled FAQ when the backend is unreachable. Issue reports are saved locally only — no delivery to a technician exists.
 
 ## Run locally
 

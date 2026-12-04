@@ -3,22 +3,22 @@
     "id": "hub",
     "en": {
       "q": "Why can’t I find the hub?",
-      "a": "Move near the powered hub. Turn on Bluetooth, allow the app’s Bluetooth or nearby-device permission, then scan again. Ask the technician to check the hub if it still does not appear."
+      "a": "Move near the powered hub. Turn on Bluetooth, allow the app’s Bluetooth or nearby-device permission, then scan again. If it still does not appear, reconnect from More and check the hub has power."
     },
     "ms": {
       "q": "Kenapa hab tidak dijumpai?",
-      "a": "Dekati hab dan pastikan hab dihidupkan. Hidupkan Bluetooth, benarkan akses Bluetooth atau peranti berdekatan untuk aplikasi, kemudian imbas semula. Jika masih gagal, hubungi juruteknik."
+      "a": "Dekati hab dan pastikan hab dihidupkan. Hidupkan Bluetooth, benarkan akses Bluetooth atau peranti berdekatan untuk aplikasi, kemudian imbas semula. Jika masih gagal, sambung semula dari More dan pastikan hab ada kuasa."
     }
   },
   {
-    "id": "unknown",
+    "id": "offline",
     "en": {
-      "q": "The connection dropped after I pressed Feed. What now?",
-      "a": "The feeder may already have run. Reconnect and check the latest device record. If the result is still unknown, ask someone at the pond to verify before sending another feed."
+      "q": "What works without internet?",
+      "a": "Everything on the phone works offline: feeder list, feeding history, schedules and these help guides. Feed requests are saved on the phone first, then sent. Check timestamps to see how fresh each record is."
     },
     "ms": {
-      "q": "Sambungan terputus selepas saya tekan Feed. Apa perlu dibuat?",
-      "a": "Penabur mungkin sudah beroperasi. Sambung semula dan semak rekod peranti terkini. Jika hasilnya masih belum pasti, minta seseorang di kolam membuat semakan sebelum memberi makan lagi."
+      "q": "Apa yang boleh digunakan tanpa internet?",
+      "a": "Semua data dalam telefon berfungsi luar talian: senarai penabur, sejarah pemberian makan, jadual dan panduan bantuan ini. Permintaan makan disimpan dalam telefon dahulu sebelum dihantar. Semak masa pada rekod untuk tahu betapa segarnya."
     }
   },
   {
@@ -33,25 +33,135 @@
     }
   },
   {
-    "id": "offline",
+    "id": "unknown",
     "en": {
-      "q": "What works without internet?",
-      "a": "This guide works offline. Nearby feeder control uses the local hub connection. Previously saved records show what the phone knew at its last sync. Check timestamps before relying on them."
+      "q": "The connection dropped after I pressed Feed. What now?",
+      "a": "The feeder may already have run. Do not send another portion yet. Reconnect the hub and check the Activity tab — the entry updates when device evidence arrives. If it is still unknown, ask someone at the pond to verify before feeding again."
     },
     "ms": {
-      "q": "Apa yang boleh digunakan tanpa internet?",
-      "a": "Panduan ini boleh dibaca tanpa internet. Kawalan penabur berdekatan menggunakan sambungan hab setempat. Rekod yang disimpan menunjukkan maklumat semasa penyegerakan terakhir. Semak masa pada rekod."
+      "q": "Sambungan terputus selepas saya tekan Feed. Apa perlu dibuat?",
+      "a": "Penabur mungkin sudah beroperasi. Jangan hantar jumlah baru dahulu. Sambung semula hub dan semak tab Activity — rekod akan dikemas kini apabila bukti peranti tiba. Jika masih unknown, minta seseorang di kolah semak dulu sebelum memberi makan lagi."
     }
   },
   {
-    "id": "schedule",
+    "id": "feeder-list",
     "en": {
-      "q": "Will a schedule run after I leave?",
-      "a": "A schedule can run independently only if the hub or feeder has saved it and has the correct time. Ask the technician to verify a timed run with the phone disconnected before relying on it."
+      "q": "Where do I see my feeders and their status?",
+      "a": "Open the Feeders tab. Each feeder shows its pond and an Online or Offline badge. Offline means the hub's last report could not reach that feeder — its stored schedules may still be running."
     },
     "ms": {
-      "q": "Adakah jadual berjalan selepas saya beredar?",
-      "a": "Jadual hanya boleh berjalan sendiri jika disimpan pada hab atau penabur dan waktu peranti tepat. Minta juruteknik menguji jadual dengan telefon terputus sambungan sebelum menggunakannya."
+      "q": "Di mana saya lihat penabur dan statusnya?",
+      "a": "Buka tab Feeders. Setiap penabur menunjukkan kolam dan lencana Online atau Offline. Offline bermaksud laporan terakhir hub tidak dapat menghubungi penabur itu — jadual tersimpannya mungkin masih berjalan."
+    }
+  },
+  {
+    "id": "rename-feeder",
+    "en": {
+      "q": "Can I rename a feeder or move it to another pond?",
+      "a": "Yes. Open the feeder's details and edit the name and pond. The label is saved on your phone, works offline, and applies to your history and summaries."
+    },
+    "ms": {
+      "q": "Boleh saya nama semula penabur atau pindah kolam?",
+      "a": "Boleh. Buka butiran penabur dan ubah nama serta kolam. Label disimpan dalam telefon, berfungsi luar talian, dan digunakan dalam sejarah serta ringkasan anda."
+    }
+  },
+  {
+    "id": "manual-feed",
+    "en": {
+      "q": "How do I give a manual feed?",
+      "a": "Open the feeder, choose Manual feed, set the portion and confirm. The app saves the request before sending, so a dropped connection never silently loses it. The Activity tab then shows the result as completed, failed or unknown."
+    },
+    "ms": {
+      "q": "Bagaimana saya beri makan secara manual?",
+      "a": "Buka penabur, pilih Manual feed, tetapkan jumlah dan sahkan. Aplikasi menyimpan permintaan sebelum menghantar, jadi sambungan terputus tidak hilangkan permintaan anda secara senyap. Tab Activity kemudian menunjukkan keputusan: completed, failed atau unknown."
+    }
+  },
+  {
+    "id": "schedules",
+    "en": {
+      "q": "How do feeding schedules work?",
+      "a": "Open a feeder's Feeding schedule to set a daily time and portion. The app sends the rule to the feeder and reads it back to confirm — confirmed rules run on the feeder itself, so they keep running even when the phone is away. Pause or resume a schedule anytime."
+    },
+    "ms": {
+      "q": "Bagaimana jadual pemberian makan berfungsi?",
+      "a": "Buka Feeding schedule penabur untuk tetapkan masa harian dan jumlah. Aplikasi menghantar peraturan ke penabur dan membaca semula untuk pengesahan — peraturan disahkan berjalan pada penabur itu sendiri, jadi ia tetap berjalan walaupun telefon tiada. Jeda atau sambung semula jadual bila-bila masa."
+    }
+  },
+  {
+    "id": "feeding-history",
+    "en": {
+      "q": "Where is my feeding history?",
+      "a": "The Activity tab lists every request with its portion and result. Each feeder's details also show its own history. Records stay on the phone and are available offline."
+    },
+    "ms": {
+      "q": "Di mana sejarah pemberian makan saya?",
+      "a": "Tab Activity menyenaraikan setiap permintaan dengan jumlah dan keputusannya. Butiran setiap penabur juga menunjukkan sejarahnya sendiri. Rekod kekal dalam telefon dan boleh diakses luar talian."
+    }
+  },
+  {
+    "id": "feeder-offline",
+    "en": {
+      "q": "A feeder shows offline — is it broken?",
+      "a": "Offline only means the hub's last report could not reach that feeder — the hub-to-feeder link, not proof of a fault. Its stored schedules may still be running. Check the pond when you can, and compare expected and recorded activity in the feeder's history."
+    },
+    "ms": {
+      "q": "Penabur menunjukkan offline — adakah rosak?",
+      "a": "Offline hanya bermaksud laporan terakhir hub tidak dapat menghubungi penabur itu — sambungan hub ke penabur, bukan bukti kerosakan. Jadual tersimpannya mungkin masih berjalan. Periksa kolam apabila boleh, dan bandingkan aktiviti yang dijangka dengan yang direkodkan dalam sejarah penabur."
+    }
+  },
+  {
+    "id": "sync-problems",
+    "en": {
+      "q": "Why do some records update later?",
+      "a": "Events arrive when the hub and phone sync. If a feeder completed a cycle while the phone was away, the record appears after the next connection. Nothing is lost — the app reconciles device evidence with saved requests and updates results like unknown to completed automatically."
+    },
+    "ms": {
+      "q": "Mengapa sesetengah rekod dikemas kini kemudian?",
+      "a": "Peristiwa tiba apabila hub dan telefon disegerakkan. Jika penabur menamatkan kitaran ketika telefon tiada, rekod muncul selepas sambungan seterusnya. Tiada yang hilang — aplikasi menyemak semula bukti peranti dengan permintaan tersimpan dan mengemas kini keputusan seperti unknown kepada completed secara automatik."
+    }
+  },
+  {
+    "id": "readings-accuracy",
+    "en": {
+      "q": "Are the readings in the app live?",
+      "a": "Readings show the latest values the hub reported, with the time they were observed. They are stored on the phone and refresh when the hub syncs — they are not a live camera feed. If a reading looks stale, check the observed time in the feeder details."
+    },
+    "ms": {
+      "q": "Adakah bacaan dalam aplikasi secara langsung?",
+      "a": "Bacaan menunjukkan nilai terakhir yang dilaporkan hub, dengan masa ia diperhatikan. Ia disimpan dalam telefon dan dikemas kini apabila hub disegerakkan — bukan siaran langsung. Jika bacaan kelihatan lama, semak masa diperhatikan dalam butiran penabur."
+    }
+  },
+  {
+    "id": "timestamps",
+    "en": {
+      "q": "Why do two times sometimes differ on one record?",
+      "a": "A request has the time you sent it and, when device evidence arrives, the time the feeder actually reported the event. Both are shown so you can judge how fresh each piece of information is."
+    },
+    "ms": {
+      "q": "Mengapa kadang-kadang dua masa berbeza pada satu rekod?",
+      "a": "Permintaan mempunyai masa anda menghantarnya dan, apabila bukti peranti tiba, masa penabur sebenarnya melaporkan peristiwa itu. Kedua-duanya ditunjukkan supaya anda boleh menilai sendiri betapa segar setiap maklumat."
+    }
+  },
+  {
+    "id": "notifications",
+    "en": {
+      "q": "Where do I see important alerts?",
+      "a": "The notification bell collects important activity such as feeding results needing attention. Open it from the top bar; notifications are generated by the app on your phone, not pushed from outside."
+    },
+    "ms": {
+      "q": "Di mana saya lihat amaran penting?",
+      "a": "Loceng notifikasi mengumpulkan aktiviti penting seperti keputusan pemberian makan yang perlu perhatian. Buka dari bar atas; notifikasi dijana oleh aplikasi dalam telefon anda, bukan dihantar dari luar."
+    }
+  },
+  {
+    "id": "report-issue",
+    "en": {
+      "q": "How do I report a problem to the technician?",
+      "a": "Use Report a feeder issue in the assistant chat: pick the pond and feeder, choose what is wrong and describe it. The report is saved on your phone for handover. Ask your farm technician to collect it — the app cannot send it to them by itself."
+    },
+    "ms": {
+      "q": "Bagaimana saya laporkan masalah kepada juruteknik?",
+      "a": "Guna Report a feeder issue dalam sembang pembantu: pilih kolam dan penabur, pilih jenis masalah dan huraikan. Laporan disimpan dalam telefon untuk diserahkan. Minta juruteknik ladang anda mengambilnya — aplikasi tidak boleh menghantarnya sendiri."
     }
   }
 ]

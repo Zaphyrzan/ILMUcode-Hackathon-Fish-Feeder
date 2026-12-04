@@ -16,7 +16,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field, field_validator
 
-from . import config, orchestrator, rag, sessions, usage, workflows
+from . import config, farm, orchestrator, rag, sessions, usage, workflows
 
 # --- structured logging --------------------------------------------------------
 # Format: timestamp, level, logger, message plus a JSON-ish extras block
@@ -80,6 +80,10 @@ class ChatRequest(BaseModel):
     session_id: str = SessionId
     message: str = Field(default="", max_length=config.MAX_MESSAGE_LENGTH)
     form_submission: dict | None = Field(default=None)
+    # Structured farm context built on the phone (mobile/farmContext.js).
+    # Present only for local farm queries — Route A answers these without
+    # any provider call. Size-bounded like every other payload.
+    farm_context: dict | None = Field(default=None)
 
     @field_validator("session_id")
     @classmethod
@@ -89,6 +93,20 @@ class ChatRequest(BaseModel):
 
         if not re.fullmatch(r"[A-Za-z0-9_-]+", value):
             raise ValueError("session_id may only contain letters, digits, - and _")
+        return value
+
+    @field_validator("farm_context")
+    @classmethod
+    def _farm_context_shape(cls, value):
+        if value is None:
+            return value
+        if len(value) > config.MAX_PAYLOAD_FIELDS + 4:
+            raise ValueError("farm_context has too many blocks")
+        # Feeders and lists inside the context are also bounded so a client
+        # cannot smuggle in an unbounded payload through one field.
+        for key in ("feeders", "unresolved", "schedules", "readings"):
+            if isinstance(value.get(key), list) and len(value[key]) > 64:
+                raise ValueError(f"farm_context.{key} too long")
         return value
 
     @field_validator("form_submission")
@@ -187,6 +205,20 @@ def chat(request: Request, body: ChatRequest):
 
     session = sessions.get(body.session_id)
 
+    # ---- Route A: local farm query ($0 AI cost) -------------------------------
+    # The phone already did the deterministic work and sent a minimal
+    # structured context; farm.py formats it into a bilingual answer with
+    # no provider call — these questions work offline (via the app's own
+    # offline handling) and never consume credits.
+    if body.farm_context and body.farm_context.get("query"):
+        reply, widget, citations, meta = farm.answer(body.farm_context)
+        sessions.remember(body.session_id, "user", body.message or f"[farm query: {body.farm_context.get('query')}]")
+        sessions.remember(body.session_id, "assistant", reply)
+        usage.record_request(body.session_id, meta.get("route", "local_farm"), 0)
+        _log_turn(request_id, request, started, 200, body.session_id,
+                  route=meta.get("route"), model=None, provider_calls=0, fallback=False)
+        return ChatResponse(reply=reply, widget=widget, citations=citations, metadata=meta)
+
     # ---- Lane 1: deterministic form submission ($0 AI cost) ------------------
     if body.form_submission:
         workflow_name = body.form_submission.get("workflow") or session.get("workflow")
@@ -199,7 +231,7 @@ def chat(request: Request, body: ChatRequest):
         widget, reply, meta = workflows.submit_workflow(
             workflow_name, body.form_submission.get("values", {})
         )
-        if widget and widget["type"] == "confirmation_card":
+        if widget and widget["type"] in ("confirmation_card", "issue_record"):
             # Form completed: clear the active workflow state.
             session["workflow"] = None
             session["form_values"] = {}
