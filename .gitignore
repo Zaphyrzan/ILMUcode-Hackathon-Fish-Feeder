@@ -42,6 +42,9 @@ yarn-error.*
 .pytest_cache/
 tmp/
 
+# Backend state: usage accounting + session history (local databases)
+askkina-state.sqlite*
+
 # OS files
 .DS_Store
 Thumbs.db
