@@ -1,3 +1,4 @@
+import { nextSlot } from './scheduleTime.mjs';
 // Keep only the subject between turns. Always read fresh records from this hub.
 const normalize = (value) =>
   String(value)
@@ -23,15 +24,6 @@ function totals(rows) {
     amounts.set(r.unit, (amounts.get(r.unit) || 0) + r.amount);
   }
   return { cycles, amounts: [...amounts].map(([unit, amount]) => ({ amount, unit })) };
-}
-function nextTime(rule, now) {
-  for (let offset = 0; offset <= 7; offset++) {
-    const d = new Date(now);
-    d.setDate(d.getDate() + offset);
-    d.setHours(0, rule.minute, 0, 0);
-    if (+d > now && (!rule.days || rule.days & (1 << ((d.getDay() + 6) % 7)))) return +d;
-  }
-  return Infinity;
 }
 export async function answerRecords(api, hub, text, quick, previous, lang, simulated, now = Date.now()) {
   const ms = lang === 'ms',
@@ -133,6 +125,7 @@ export async function answerRecords(api, hub, text, quick, previous, lang, simul
     : [];
   const time = (t) =>
     new Date(t).toLocaleString(ms ? 'ms-MY' : 'en-MY', {
+      timeZone: 'Asia/Kuala_Lumpur',
       weekday: 'short',
       day: 'numeric',
       month: 'short',
@@ -186,7 +179,7 @@ export async function answerRecords(api, hub, text, quick, previous, lang, simul
           continue;
         }
         if (rule?.enabled === false || !Number.isInteger(rule?.minute)) continue;
-        const t = nextTime(rule, now);
+        const t = nextSlot(rule, now);
         if (Number.isFinite(t)) slots.push({ t, name: f.name });
       }
     slots.sort((a, b) => a.t - b.t);
@@ -196,7 +189,8 @@ export async function answerRecords(api, hub, text, quick, previous, lang, simul
           ' · ' +
           slots[0].name +
           ' · ' +
-          time(slots[0].t)
+          time(slots[0].t) +
+          ' MYT'
         : say('I don’t see a confirmed schedule yet.', 'Belum ada jadual yang disahkan.'),
       ...warning,
     ]);

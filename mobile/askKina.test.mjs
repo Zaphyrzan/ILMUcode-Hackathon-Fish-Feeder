@@ -14,7 +14,9 @@ const api = {
   dailySummary: async (_, start) =>
     [1, 2, 3].map((node) => ({ node, cycles: 1, unit: 'g', amount: start < now - 86400000 ? 50 : 100 })),
   lastCompleted: async () => ({ created: now }),
-  listSchedules: async () => [{ state: 'confirmed', rule: JSON.stringify({ minute: 780, days: 127 }) }],
+  listSchedules: async () => [
+    { state: 'confirmed', rule: JSON.stringify({ minute: 780, enabled: true, days: 127 }) },
+  ],
 };
 const ask = (q, prev, db = api, hub = 'demo') =>
   answerRecords(db, hub, q, null, prev, language(q, 'en'), true, now);
@@ -53,4 +55,19 @@ test('schedule, last completion and report routing', async () => {
   assert.match((await ask('Next schedule for Pond 2')).reply, /Next confirmed time/);
   assert.match((await ask('Last feed for Feeder B')).reply, /Last completed/);
   assert.equal(await ask('Report a feeder issue'), null);
+});
+
+test('Malaysia schedules roll past Monday slots to the next enabled weekday', async () => {
+  const { nextSlot, parseRules } = await import('./scheduleTime.mjs');
+  const monday = Date.parse('2026-12-07T00:30:00Z');
+  const rule = { minute: 480, days: 1, enabled: true };
+  assert.equal(nextSlot(rule, monday), Date.parse('2026-12-14T00:00:00Z'));
+  assert.equal(nextSlot({ ...rule, days: 3 }, monday), Date.parse('2026-12-08T00:00:00Z'));
+  assert.equal(nextSlot({ ...rule, enabled: false }, monday), Infinity);
+  assert.deepEqual(
+    parseRules([{ rule: 'broken' }, { rule: '{"minute":720}' }, { rule: '{"minute":90}' }]).map(
+      (r) => r.parsed.minute,
+    ),
+    [90, 720],
+  );
 });

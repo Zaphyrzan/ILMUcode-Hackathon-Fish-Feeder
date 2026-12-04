@@ -67,20 +67,28 @@ export function Heading({ children, link, onPress }) {
     </View>
   );
 }
-export function Tile({ icon, value, label, color, onPress }) {
-  const content = (
-    <>
-      <Icon name={icon} color={color} size={24} />
-      <Text style={[s.number, { color }]}>{value}</Text>
-      <Text style={s.small}>{label}</Text>
-    </>
-  );
-  return onPress ? (
-    <Tap onPress={onPress} style={[s.card, s.tile]}>
-      {content}
-    </Tap>
-  ) : (
-    <View style={[s.card, s.tile]}>{content}</View>
+export function Filters({ options, value, onChange }) {
+  return (
+    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+      {options.map((option) => (
+        <Tap
+          key={option}
+          selected={option === value}
+          onPress={() => onChange(option)}
+          style={{
+            flexGrow: 1,
+            minHeight: 44,
+            paddingHorizontal: 10,
+            borderRadius: 14,
+            backgroundColor: option === value ? blue : 'white',
+            justifyContent: 'center',
+            alignItems: 'center',
+          }}
+        >
+          <Text style={{ fontWeight: '600', color: option === value ? 'white' : ink }}>{option}</Text>
+        </Tap>
+      ))}
+    </View>
   );
 }
 export function Row({ icon, title, sub, value, onPress, color = blue, photo }) {
@@ -101,7 +109,11 @@ export function Row({ icon, title, sub, value, onPress, color = blue, photo }) {
         <Text style={s.label}>{title}</Text>
         {sub && <Text style={s.small}>{sub}</Text>}
       </View>
-      {typeof value === 'string' ? <Text style={s.text}>{value}</Text> : value}
+      {typeof value === 'string' ? (
+        <Text style={[s.text, { maxWidth: '50%', textAlign: 'right', fontWeight: '600' }]}>{value}</Text>
+      ) : (
+        value
+      )}
       {onPress && <Icon name="chevron-right" size={18} color={muted} />}
     </>
   );
@@ -155,7 +167,7 @@ export function Portion({ amount, setAmount, max }) {
 export const s = StyleSheet.create({
   root: { flex: 1, backgroundColor: '#fff' },
   header: {
-    height: 56,
+    minHeight: 56,
     alignItems: 'center',
     flexDirection: 'row',
     paddingHorizontal: 10,
@@ -179,13 +191,13 @@ export const s = StyleSheet.create({
     gap: 15,
     padding: 18,
     paddingBottom: 36,
-    maxWidth: 620,
+    maxWidth: 800,
     width: '100%',
     alignSelf: 'center',
   },
   card: {
     backgroundColor: '#fff',
-    borderRadius: 14,
+    borderRadius: 17,
     borderWidth: 1,
     borderColor: '#E4E9F0',
     paddingHorizontal: 15,
@@ -193,15 +205,15 @@ export const s = StyleSheet.create({
     shadowOpacity: 0.07,
     shadowRadius: 7,
     shadowOffset: { width: 0, height: 3 },
-    elevation: 2,
+    elevation: 1,
   },
-  heading: { fontSize: 18, fontWeight: '700', color: ink },
+  heading: { flexShrink: 1, fontSize: 18, fontWeight: '700', color: ink },
   label: { fontSize: 16, fontWeight: '600', color: ink },
   text: { fontSize: 15, lineHeight: 22, color: ink },
   small: { fontSize: 13, color: muted, lineHeight: 19 },
   link: { fontSize: 14, color: blue, fontWeight: '600' },
   row: {
-    minHeight: 54,
+    minHeight: 66,
     paddingVertical: 12,
     flexDirection: 'row',
     alignItems: 'center',
@@ -248,6 +260,7 @@ export const s = StyleSheet.create({
     alignItems: 'center',
   },
   input: {
+    backgroundColor: 'white',
     borderRadius: 10,
     borderColor: '#CCD6E2',
     borderWidth: 1,
@@ -265,36 +278,43 @@ export const s = StyleSheet.create({
   notice: { backgroundColor: '#FFF3DB', padding: 14, borderRadius: 9 },
   line: { height: 1, backgroundColor: '#E9EDF2' },
   center: { alignItems: 'center', gap: 12, paddingVertical: 12 },
-  // Floating AskKina chat button, pinned fully above the bottom nav
-  // (nav is ~62dp tall; 78 keeps the 58dp circle clear of its border).
-  fab: {
-    position: 'absolute',
-    right: 18,
-    bottom: 100,
-    width: 54,
-    height: 54,
-    borderRadius: 27,
-    overflow: 'hidden',
-    borderWidth: 2,
-    borderColor: '#FFFFFF',
-    shadowColor: '#0A2E5C',
-    shadowOpacity: 0.3,
-    shadowRadius: 8,
-    shadowOffset: { width: 0, height: 3 },
-    elevation: 6,
+  navAvatar: { width: 34, height: 34, borderRadius: 17, borderColor: '#B8D7FF', borderWidth: 2 },
+  tabIcon: {
+    minHeight: 34,
+    width: 50,
+    maxWidth: '100%',
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 17,
   },
-  fabAvatar: { width: '100%', height: '100%' },
-  fabDot: {
+  inlineAction: { flexDirection: 'row', alignItems: 'center', gap: 7, minHeight: 44 },
+  pond: { flexGrow: 1, paddingVertical: 16, gap: 9 },
+  hero: { backgroundColor: '#103967', overflow: 'hidden', borderRadius: 22, padding: 21 },
+  ripple: {
     position: 'absolute',
-    right: 2,
-    top: 2,
-    width: 12,
-    height: 12,
-    borderRadius: 6,
-    backgroundColor: '#22C55E',
-    borderWidth: 2,
-    borderColor: '#FFFFFF',
+    width: 190,
+    height: 190,
+    right: -48,
+    top: -44,
+    borderRadius: 150,
+    borderWidth: 26,
+    borderColor: '#194978',
   },
+  eyebrow: { fontSize: 11, letterSpacing: 1.4, color: '#9FE5DD', fontWeight: '700' },
+  heroLabel: { color: '#EFF7FF', fontSize: 16, marginTop: 17, fontWeight: '600' },
+  heroNumber: { fontSize: 42, color: 'white', fontWeight: '700' },
+  heroNote: { fontSize: 13, color: '#D9E8FA' },
+  heroStats: {
+    marginTop: 19,
+    paddingTop: 13,
+    borderTopWidth: 1,
+    borderColor: '#42638A',
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  stat: { flexGrow: 1, flexBasis: 65, minHeight: 48, gap: 3 },
+  statValue: { fontSize: 24, fontWeight: '700' },
   chatBar: {
     flexDirection: 'row',
     alignItems: 'center',

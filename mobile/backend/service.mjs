@@ -123,6 +123,7 @@ export async function openBackend(db, adapter, now = Date.now) {
       const result = await db.runAsync("UPDATE commands SET reviewed=1 WHERE id=? AND state IN ('unknown','accepted')",id);
       check(result.changes === 1,'No unresolved result to review');
     },
+    hubSchedules: hub => db.getAllAsync('SELECT * FROM schedules WHERE hub=? ORDER BY id',hub),
     listSchedules: (hub,node) => db.getAllAsync('SELECT * FROM schedules WHERE hub=? AND node=? ORDER BY id',hub,node),
     async saveSchedule({hub,node,id,days,minute,amount,unit,enabled}) {
       check(token(id) && token(node) && Number.isInteger(days) && days >= 1 && days <= 127 &&

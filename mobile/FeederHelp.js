@@ -538,7 +538,7 @@ export default function FeederHelp({ embedded = false, getApi = null, hub = null
   );
 }
 
-const blue = '#0a5ad6',
+const blue = '#0D47A1',
   ink = '#101828',
   muted = '#667085',
   bg = '#f4f7fb',
@@ -546,7 +546,7 @@ const blue = '#0a5ad6',
   red = '#c0392b';
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: bg },
+  screen: { flex: 1, backgroundColor: bg, width: '100%', maxWidth: 800, alignSelf: 'center' },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -565,20 +565,22 @@ const styles = StyleSheet.create({
     borderBottomColor: '#e4eaf3',
     backgroundColor: '#fff',
   },
-  embedStatus: { fontSize: 11, color: muted, flex: 1 },
+  embedStatus: { fontSize: 14, fontWeight: '600', color: muted, flex: 1 },
   avatar: { width: 42, height: 42, borderRadius: 21, marginRight: 10, backgroundColor: '#e4eaf3' },
   title: { fontSize: 16, fontWeight: '700', color: ink },
   subtitle: { fontSize: 11, color: muted, marginTop: 2 },
   langBtn: {
     paddingHorizontal: 8,
-    height: 34,
+    minHeight: 44,
+    minWidth: 44,
+    alignItems: 'center',
     justifyContent: 'center',
     borderRadius: 17,
     backgroundColor: '#eef2f8',
     marginRight: 6,
   },
   langText: { color: blue, fontSize: 12, fontWeight: '600' },
-  list: { padding: 12, paddingBottom: 8 },
+  list: { padding: 18, paddingBottom: 8 },
   bubbleAssistant: { flexDirection: 'row', alignSelf: 'flex-start', maxWidth: '88%', marginBottom: 12 },
   bubbleAvatar: { width: 26, height: 26, borderRadius: 13, marginRight: 8, marginTop: 2 },
   bubbleColumn: { flex: 1 },
@@ -591,14 +593,16 @@ const styles = StyleSheet.create({
     borderColor: '#e4eaf3',
   },
   userBubble: { backgroundColor: blue, borderBottomRightRadius: 4 },
-  assistantText: { color: ink, fontSize: 14, lineHeight: 20 },
-  userText: { color: '#fff', fontSize: 14, lineHeight: 20 },
+  assistantText: { color: ink, fontSize: 16, lineHeight: 23 },
+  userText: { color: '#fff', fontSize: 16, lineHeight: 23 },
   typing: { color: muted, fontSize: 13 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', marginTop: 8 },
   chip: {
     backgroundColor: '#fff',
     borderWidth: 1,
-    borderColor: '#cfdcf5',
+    borderColor: '#BFD4ED',
+    minHeight: 44,
+    justifyContent: 'center',
     borderRadius: 16,
     paddingHorizontal: 12,
     paddingVertical: 7,

@@ -4,7 +4,7 @@ import {
   BackHandler,
   Image,
   Modal,
-  Pressable,
+  useWindowDimensions,
   ScrollView,
   Switch,
   Text,
@@ -17,6 +17,7 @@ import { randomUUID } from 'expo-crypto';
 import { getFeederBackend } from './backend';
 import { demoHub } from './demoHub';
 import * as connection from './connectionManager';
+import { nextSlot, parseRules } from './scheduleTime.mjs';
 import FeederHelp from './FeederHelp';
 import {
   Icon,
@@ -24,11 +25,10 @@ import {
   Button,
   Pill,
   Heading,
-  Tile,
+  Filters,
   Row,
   Portion,
   blue,
-  ink,
   muted,
   green,
   red,
@@ -45,6 +45,7 @@ connection.registerSimulator(demoHub);
 const tabs = [
   ['Dashboard', 'home'],
   ['Feeders', 'box'],
+  ['AskKina', 'message-circle'],
   ['Activity', 'clock'],
   ['More', 'grid'],
 ];
@@ -58,6 +59,19 @@ const time = (t) =>
 const clock = (m) => String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
 function Operator() {
   const [stack, setStack] = useState(['Dashboard']);
+  const { width, fontScale } = useWindowDimensions();
+  const compact = width / fontScale < 350;
+  const [history, setHistory] = useState('All');
+  const [calendar, setCalendar] = useState([]);
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 30000);
+    return () => clearInterval(timer);
+  }, []);
+  const next = calendar
+    .map((item) => ({ ...item, at: nextSlot(item.parsed, now) }))
+    .filter((item) => Number.isFinite(item.at))
+    .sort((a, b) => a.at - b.at)[0];
   const screen = stack[stack.length - 1];
   // Floating AskKina chat overlay, reachable from any screen.
   const [chatOpen, setChatOpen] = useState(false);
@@ -98,6 +112,7 @@ function Operator() {
     setStack((old) => [...old, page]);
   }
   function root(page) {
+    if (page === 'Activity') setHistory('All');
     setMessage('');
     setStack([page]);
   }
@@ -122,14 +137,21 @@ function Operator() {
       api.listFeeders(hub),
       api.recentCommands(hub, count),
       api.dailySummary(hub, +start, +end),
-      node ? api.listSchedules(hub, node) : [],
+      api.hubSchedules(hub),
       api.unresolved(hub),
       node ? api.lastCompleted(hub, node) : null,
     ]);
+    const byNode = new Map(inventory.map((f) => [f.node, f]));
+    setCalendar(
+      parseRules(schedules)
+        .filter((r) => r.state === 'confirmed' && byNode.has(r.node))
+        .map((r) => ({ ...r, feeder: byNode.get(r.node) })),
+    );
+    setNow(Date.now());
     setNodes(inventory);
     setRecords(log);
     setTotals(daily);
-    setRules(schedules);
+    setRules(schedules.filter((row) => row.node === node));
     setPending(outstanding);
     setLatest(last);
   }
@@ -185,11 +207,11 @@ function Operator() {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-  function choose(n) {
+  function choose(n, page = 'Feeder details') {
     run(async (api) => {
       await load(api, n.node);
       setId(n.node);
-      go('Feeder details');
+      go(page);
     });
   }
   function feed() {
@@ -243,7 +265,7 @@ function Operator() {
       if (screen === 'Edit schedule') back();
     });
   }
-  const logs = (items) =>
+  const logs = (items, empty) =>
     items.length ? (
       <View style={s.card}>
         {items.map((e, i) => (
@@ -260,7 +282,15 @@ function Operator() {
         ))}
       </View>
     ) : (
-      <Text style={s.small}>Your first feeding request will appear here.</Text>
+      <View style={[s.card, { paddingVertical: 20, gap: 7 }]}>
+        <Icon name="clock" color={muted} />
+        <Text style={s.label}>{empty || 'No feeding activity yet'}</Text>
+        <Text style={s.small}>
+          {empty
+            ? 'Try another filter or load earlier requests.'
+            : 'Feeding requests and their outcomes will appear here.'}
+        </Text>
+      </View>
     );
   const badge = (n) => (
     <Pill
@@ -269,11 +299,49 @@ function Operator() {
     />
   );
   const nodeList = (list) =>
-    list.map((n) => (
-      <View style={s.card} key={n.node}>
-        <Row photo title={n.name} sub={n.pond} value={badge(n)} onPress={() => choose(n)} />
+    !list.length ? (
+      <View style={s.card}>
+        <Row
+          icon="search"
+          title="No matching feeders"
+          sub={
+            connected
+              ? 'Choose another status to see more feeders.'
+              : 'Connect the hub to refresh feeder status.'
+          }
+        />
       </View>
-    ));
+    ) : (
+      list.map((n) => (
+        <View style={s.card} key={n.node}>
+          <Row photo title={n.name} sub={n.pond} value={badge(n)} onPress={() => choose(n)} />
+          <View style={s.line} />
+          <View style={[s.between, { paddingVertical: 12, flexWrap: 'wrap' }]}>
+            <Text style={s.small}>
+              {sum(
+                totals.filter((t) => t.node === n.node),
+                'cycles',
+              )}{' '}
+              completed today
+            </Text>
+            <Tap
+              label={'Schedules for ' + n.name}
+              style={s.inlineAction}
+              onPress={() =>
+                run(async (api) => {
+                  await load(api, n.node);
+                  setId(n.node);
+                  go('Feeding schedule');
+                })
+              }
+            >
+              <Icon name="calendar" size={16} color={blue} />
+              <Text style={s.link}>Schedule</Text>
+            </Tap>
+          </View>
+        </View>
+      ))
+    );
   const reconnect = (
     <Button disabled={busy} onPress={() => run(sync)} icon="bluetooth">
       {connected ? 'Sync now' : simulated ? 'Connect to demo hub' : 'Connect to hub'}
@@ -298,61 +366,117 @@ function Operator() {
       content = (
         <>
           {warning || (!connected && reconnect)}
-          <Heading>Overview</Heading>
-          <View style={s.between}>
-            <Tile
-              icon="box"
-              color={blue}
-              value={nodes.length}
-              label="Feeders"
-              onPress={() => showList('All')}
+          <View style={s.hero}>
+            <View pointerEvents="none" style={s.ripple} />
+            <View
+              pointerEvents="none"
+              style={[s.ripple, { right: -88, top: -84, width: 270, height: 270 }]}
             />
-            <Tile
-              icon="wifi"
-              color={green}
-              value={connected ? online : '—'}
-              label="Online"
-              onPress={() => showList('Online')}
-            />
-            <Tile
-              icon="wifi-off"
-              color={red}
-              value={connected ? nodes.length - online : '—'}
-              label="Offline"
-              onPress={() => showList('Offline')}
-            />
+            <Text style={s.eyebrow}>
+              {new Date(now)
+                .toLocaleDateString('en-MY', { weekday: 'long', day: 'numeric', month: 'long' })
+                .toUpperCase()}
+            </Text>
+            <Text style={s.heroLabel}>Feed requested today</Text>
+            <Text style={s.heroNumber}>
+              {sum(totals, 'amount')} <Text style={{ fontSize: 24 }}>g</Text>
+            </Text>
+            <Text style={s.heroNote}>
+              Across {sum(totals, 'cycles')} completed {sum(totals, 'cycles') === 1 ? 'cycle' : 'cycles'}
+            </Text>
+            <View style={s.heroStats}>
+              {[
+                ['All', nodes.length, 'Feeders'],
+                ['Online', connected ? online : '—', 'Online'],
+                ['Offline', connected ? nodes.length - online : '—', 'Offline'],
+              ].map(([key, value, label], i) => (
+                <Tap key={key} style={s.stat} onPress={() => showList(key)}>
+                  <Text style={[s.statValue, { color: ['white', '#84F1D2', '#FFD3A3'][i] }]}>{value}</Text>
+                  <Text style={s.heroNote}>{label}</Text>
+                </Tap>
+              ))}
+            </View>
           </View>
-          <Heading>Today’s summary</Heading>
+          {connected && online < nodes.length && (
+            <View style={[s.card, { backgroundColor: '#FFF6E8', borderColor: '#F4DEBC' }]}>
+              <Row
+                icon="wifi-off"
+                color={orange}
+                title={
+                  nodes.length - online === 1
+                    ? '1 feeder offline'
+                    : nodes.length - online + ' feeders offline'
+                }
+                sub={nodes
+                  .filter((n) => !available(n))
+                  .map((n) => n.name + ' · ' + n.pond)
+                  .join(', ')}
+                onPress={() => showList('Offline')}
+              />
+            </View>
+          )}
           <View style={s.card}>
             <Row
-              icon="check-circle"
-              color={teal}
-              title="Completed cycles"
-              value={String(sum(totals, 'cycles'))}
-            />
-            <View style={s.line} />
-            <Row
-              icon="package"
-              color={blue}
-              title="Feed requested"
-              sub="Across completed cycles"
-              value={sum(totals, 'amount') + ' g'}
+              icon="calendar"
+              title={next ? 'Next scheduled feed' : 'No upcoming schedule'}
+              sub={
+                next
+                  ? next.feeder.name +
+                    ' · ' +
+                    new Date(next.at).toLocaleString('en-MY', {
+                      timeZone: 'Asia/Kuala_Lumpur',
+                      weekday: 'short',
+                      hour: 'numeric',
+                      minute: '2-digit',
+                    }) +
+                    ' MYT · ' +
+                    next.parsed.amount +
+                    ' g'
+                  : 'Choose a feeder to review its feeding times.'
+              }
+              onPress={() => (next ? choose(next.feeder, 'Feeding schedule') : showList('All'))}
             />
           </View>
           <Heading link="All feeders" onPress={() => showList('All')}>
-            Pond overview
+            Ponds
           </Heading>
-          <View style={[s.between, { flexWrap: 'wrap' }]}>
-            {[...ponds].map(([p, count]) => (
-              <Tile
-                key={p}
-                icon="droplet"
-                color={teal}
-                value={p}
-                label={count + (count === 1 ? ' feeder' : ' feeders')}
-                onPress={() => showList(p)}
-              />
-            ))}
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12 }}>
+            {[...ponds].map(([p, count]) => {
+              const active = nodes.filter((n) => n.pond === p && available(n)).length;
+              return (
+                <Tap
+                  key={p}
+                  style={[s.card, s.pond, { flexBasis: compact ? '100%' : width >= 760 ? '30%' : '45%' }]}
+                  onPress={() => showList(p)}
+                >
+                  <View style={s.between}>
+                    <View style={[s.symbol, { backgroundColor: '#E0F5F2' }]}>
+                      <Icon name="droplet" color={teal} />
+                    </View>
+                    <Icon name="arrow-up-right" size={18} color={muted} />
+                  </View>
+                  <Text style={s.heading}>{p}</Text>
+                  <Text style={s.small}>
+                    {connected ? active + ' of ' + count + ' online' : count + ' saved'}
+                  </Text>
+                  <View style={{ flexDirection: 'row', gap: 4 }}>
+                    {nodes
+                      .filter((n) => n.pond === p)
+                      .map((n) => (
+                        <View
+                          key={n.node}
+                          style={{
+                            height: 5,
+                            flex: 1,
+                            borderRadius: 4,
+                            backgroundColor: !connected ? '#CBD5E1' : available(n) ? '#119889' : '#E89A42',
+                          }}
+                        />
+                      ))}
+                  </View>
+                </Tap>
+              );
+            })}
           </View>
           <Heading link="View all" onPress={() => root('Activity')}>
             Recent activity
@@ -364,31 +488,8 @@ function Operator() {
     case 'Feeders':
       content = (
         <>
-          <View style={s.between}>
-            {['All', 'Online', 'Offline'].map((f) => (
-              <Tap
-                key={f}
-                style={[
-                  s.step,
-                  {
-                    flex: 1,
-                    borderRadius: 10,
-                    backgroundColor: filter === f ? blue : '#F1F5FA',
-                  },
-                ]}
-                onPress={() => setFilter(f)}
-              >
-                <Text
-                  style={{
-                    color: filter === f ? 'white' : ink,
-                    fontWeight: '600',
-                  }}
-                >
-                  {f}
-                </Text>
-              </Tap>
-            ))}
-          </View>
+          <Heading>Feeder status</Heading>
+          <Filters options={['All', 'Online', 'Offline']} value={filter} onChange={setFilter} />
           {!['All', 'Online', 'Offline'].includes(filter) && <Heading>{filter}</Heading>}
           {!connected && reconnect}
           {nodeList(
@@ -405,15 +506,19 @@ function Operator() {
     case 'Feeder details':
       content = selected && (
         <>
-          <View style={s.center}>
+          <View
+            style={[s.card, { flexDirection: 'row', alignItems: 'center', gap: 18, paddingVertical: 20 }]}
+          >
             <Image
               source={require('./assets/feeder.png')}
-              style={{ width: 156, height: 148 }}
+              style={{ width: 86, height: 108 }}
               resizeMode="contain"
             />
-            <Text style={s.number}>{selected.name}</Text>
-            <Text style={s.text}>{selected.pond}</Text>
-            {badge(selected)}
+            <View style={{ flex: 1, gap: 7, alignItems: 'flex-start' }}>
+              <Text style={s.number}>{selected.name}</Text>
+              <Text style={s.text}>{selected.pond}</Text>
+              {badge(selected)}
+            </View>
           </View>
           <View style={s.card}>
             <Row title="Last completed cycle" value={latest ? time(latest.created) : '—'} />
@@ -492,7 +597,21 @@ function Operator() {
         <>
           {warning}
           <Heading>Feeding history</Heading>
-          {logs(records)}
+          <Filters
+            options={['All', 'Completed', 'Pending', 'Failed']}
+            value={history}
+            onChange={setHistory}
+          />
+          {logs(
+            records.filter(
+              (e) =>
+                history === 'All' ||
+                (history === 'Pending'
+                  ? ['requested', 'accepted', 'unknown'].includes(e.state)
+                  : e.state === history.toLowerCase()),
+            ),
+            history === 'All' ? null : 'No matching requests in this history',
+          )}
           {records.length === limit && (
             <Button
               outline
@@ -567,16 +686,29 @@ function Operator() {
       content = (
         <>
           <View style={s.card}>
-            <Row icon="bluetooth" title="Hub connection" onPress={() => go('Hub connection')} />
+            <Row
+              icon="bluetooth"
+              title="Hub connection"
+              sub={simulated ? 'IKAN simulator' : 'ESP32 hub'}
+              value={
+                <Pill text={connected ? 'Connected' : 'Disconnected'} color={connected ? green : muted} />
+              }
+              onPress={() => go('Hub connection')}
+            />
             <Row icon="bell" title="Notifications" onPress={() => go('Notifications')} />
             <Row
               icon="help-circle"
               title="AskKina"
               sub="English and Bahasa Melayu"
-              onPress={() => go('Help')}
+              onPress={() => setChatOpen(true)}
             />
           </View>
           <Heading>Connection mode</Heading>
+          <Text style={s.small}>
+            {simulated
+              ? 'Simulator mode uses sample ponds. No physical feed is dispensed.'
+              : 'Hardware availability depends on the connected hub.'}
+          </Text>
           <View style={s.card}>
             <Row
               icon="cpu"
@@ -643,8 +775,17 @@ function Operator() {
             Daily · Malaysia time. The simulator saves schedules for review. Timed dispensing requires
             hardware.
           </Text>
-          {rules.map((row) => {
-            const rule = JSON.parse(row.rule);
+          {!rules.length && (
+            <View style={s.card}>
+              <Row
+                icon="clock"
+                title="No feeding times yet"
+                sub="Add a time and portion to start a daily schedule."
+              />
+            </View>
+          )}
+          {parseRules(rules).map((row) => {
+            const rule = row.parsed;
             return (
               <View key={row.id} style={[s.card, s.between]}>
                 <Tap
@@ -656,8 +797,9 @@ function Operator() {
                     go('Edit schedule');
                   }}
                 >
-                  <Text style={s.label}>
-                    {clock(rule.minute)} {rule.amount} g
+                  <Text style={[s.number, { color: rule.enabled ? blue : muted }]}>{clock(rule.minute)}</Text>
+                  <Text style={s.small}>
+                    {rule.amount} g · {rule.enabled ? 'Enabled' : 'Paused'} · Tap to edit
                   </Text>
                   {row.state !== 'confirmed' && <Text>Unconfirmed</Text>}
                 </Tap>
@@ -720,7 +862,15 @@ function Operator() {
         >
           <Icon name={stack.length > 1 ? 'arrow-left' : 'bluetooth'} color={blue} />
         </Tap>
-        <Text style={s.title}>{screen === 'Activity' ? 'Activity log' : screen}</Text>
+        <Text style={s.title}>
+          {screen === 'Dashboard'
+            ? 'IKAN Feeder'
+            : screen === 'Activity'
+              ? 'Activity log'
+              : screen === 'Help'
+                ? 'AskKina'
+                : screen}
+        </Text>
         <Tap style={s.hit} label="Notifications" onPress={() => go('Notifications')}>
           <Icon name="bell" />
         </Tap>
@@ -731,7 +881,8 @@ function Operator() {
           paddingVertical: 5,
           fontSize: 12,
           color: muted,
-          backgroundColor: '#F3F7FB',
+          backgroundColor: connected ? '#E0F5F2' : '#FFF3DB',
+          fontWeight: '600',
         }}
       >
         {mode === connection.MODE_HARDWARE
@@ -741,22 +892,15 @@ function Operator() {
       {screen === 'Help' ? (
         <FeederHelp key={hub} getApi={() => getFeederBackend(connection.activeAdapter())} hub={hub} />
       ) : (
-        <ScrollView key={screen} keyboardShouldPersistTaps="handled" contentContainerStyle={s.body}>
+        <ScrollView
+          style={{ backgroundColor: '#F3F6FA' }}
+          key={screen}
+          keyboardShouldPersistTaps="handled"
+          contentContainerStyle={s.body}
+        >
           {!!message && <Text style={s.notice}>{message}</Text>}
           {content}
         </ScrollView>
-      )}
-      {/* Floating AskKina button — bottom right, above the nav bar. */}
-      {!chatOpen && (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Open AskKina chat"
-          style={s.fab}
-          onPress={() => setChatOpen(true)}
-        >
-          <Image source={require('./assets/askkina.jpeg')} style={s.fabAvatar} />
-          <View style={s.fabDot} />
-        </Pressable>
       )}
       {/* Full-screen AskKina chat overlay. */}
       <Modal visible={chatOpen} animationType="slide" onRequestClose={() => setChatOpen(false)}>
@@ -777,28 +921,37 @@ function Operator() {
         </SafeAreaView>
       </Modal>
       <View style={s.nav}>
-        {tabs.map(([page, icon]) => (
-          <Tap
-            key={page}
-            selected={page === tab}
-            style={s.tab}
-            onPress={() => {
-              if (page === 'Feeders') setFilter('All');
-              root(page);
-            }}
-          >
-            <Icon name={icon} color={page === tab ? blue : muted} />
-            <Text
-              style={{
-                color: page === tab ? blue : muted,
-                fontSize: 12,
-                fontWeight: page === tab ? '700' : '400',
+        {tabs.map(([page, icon]) =>
+          page === 'AskKina' ? (
+            <Tap key={page} label="Open AskKina chat" style={s.tab} onPress={() => setChatOpen(true)}>
+              <Image source={require('./assets/askkina.jpeg')} style={s.navAvatar} />
+              <Text style={{ fontSize: 12, color: blue, fontWeight: '700' }}>AskKina</Text>
+            </Tap>
+          ) : (
+            <Tap
+              key={page}
+              selected={page === tab}
+              style={s.tab}
+              onPress={() => {
+                if (page === 'Feeders') setFilter('All');
+                root(page);
               }}
             >
-              {page}
-            </Text>
-          </Tap>
-        ))}
+              <View style={[s.tabIcon, page === tab && { backgroundColor: '#E4EFFF' }]}>
+                <Icon name={icon} color={page === tab ? blue : muted} />
+              </View>
+              <Text
+                style={{
+                  color: page === tab ? blue : muted,
+                  fontSize: 12,
+                  fontWeight: page === tab ? '700' : '400',
+                }}
+              >
+                {page === 'Dashboard' ? 'Home' : page}
+              </Text>
+            </Tap>
+          ),
+        )}
       </View>
     </SafeAreaView>
   );
