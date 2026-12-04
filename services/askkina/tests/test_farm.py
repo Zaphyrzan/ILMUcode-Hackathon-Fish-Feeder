@@ -259,3 +259,43 @@ def test_provider_failure_falls_back_to_farm_faq(monkeypatch):
     assert meta["fallback"] is True
     # Fallback still surfaces the farm FAQ content.
     assert "offline" in reply.lower()
+
+
+# --- Tool-loop termination (release-readiness regression) -----------------------
+
+def test_tool_loop_terminates_with_text_answer(monkeypatch):
+    """Regression: ProviderCall.chat treated tools=None as 'unset', so the
+    final hop still declared tools and a tool-looping model never produced a
+    text answer (every turn ended 'tangled'). The sentinel now sends NO
+    tools on the final hop, forcing a reply."""
+    monkeypatch.setattr(config, "ILMU_API_KEY", "test-key")
+
+    class _FakeResp:
+        def __init__(self, body):
+            self._body = body
+
+        def raise_for_status(self):
+            return None
+
+        def json(self):
+            return self._body
+
+    class _LoopingClient:
+        """Model that requests faq_search on every tool-capable call."""
+        def post(self, _url, **kw):
+            if "tools" in kw["json"]:
+                return _FakeResp({"choices": [{"message": {
+                    "content": None,
+                    "tool_calls": [{"id": "c1", "function": {
+                        "name": "faq_search", "arguments": '{"query": "vpn"}'}}]}}]})
+            return _FakeResp({"choices": [{"message": {
+                "content": "grounded answer", "tool_calls": None}}]})
+
+    usage.reset_for_tests()
+    sessions._sessions.clear()
+    session = sessions.get("loop-regression")
+    reply, _w, _c, meta = orchestrator.handle_message(
+        session, "loop-regression", "vpn problem", client=_LoopingClient())
+    assert reply == "grounded answer"
+    assert meta["route"] == "llm"
+    assert 1 <= meta["provider_calls"] <= config.MAX_MODEL_CALLS_PER_TURN

@@ -4,7 +4,7 @@
 
 IKAN helps pond operators answer a simple question after a connection drops: **did the last feed go through?** The app saves each request on the phone and checks the hub’s records when it reconnects.
 
-**Android 1.2.0 · Internal preview.** The app simulates three feeders across two ponds. You can try feeding, schedules and connection recovery offline. Physical dispensing over Bluetooth and LoRa is planned.
+**Android 1.2.0 · Internal preview.** The app simulates three feeders across two ponds. You can try feeding, schedules, connection recovery and the AskKina farm assistant offline. The ESP32 Bluetooth transport is integrated and awaits the hub firmware protocol — physical dispensing stays disabled until that contract is captured (see [hardware integration](docs/hardware-integration.md)).
 
 ## Download and install the APK
 

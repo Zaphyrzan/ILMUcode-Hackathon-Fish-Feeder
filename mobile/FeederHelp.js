@@ -107,13 +107,15 @@ const QUICK_PROMPTS = [
 // still gets a useful answer when the backend is unreachable.
 const faq = require('./faq.json');
 
-function offlineAnswer(question) {
+function offlineAnswer(question, lang = 'en') {
+  // Search both languages so a Bahasa Melayu question offline still matches
+  // the same bilingual article the backend's RAG would find.
   const words = question.toLowerCase().match(/[a-z0-9]+/g) || [];
   if (!words.length) return null;
   let best = null;
   let bestScore = 0;
   for (const topic of faq) {
-    const haystack = (topic.en.q + ' ' + topic.en.a).toLowerCase();
+    const haystack = (topic.en.q + ' ' + topic.en.a + ' ' + topic.ms.q + ' ' + topic.ms.a).toLowerCase();
     let score = 0;
     for (const word of words) {
       if (word.length > 2 && haystack.includes(word)) score += 1;
