@@ -23,6 +23,10 @@ IKAN Feeder helps fish farmers track feeding across ponds, even when the connect
 
 The APK runs independently of Expo Go. If the filename includes `offline`, AskKina’s local guides and farm summaries still work, but online AI is unavailable. Download a build without that label to use online chat.
 
+## Check a physical Bluetooth hub
+
+Open **More → Bluetooth check** to scan, connect and share a JSON report from your phone. This is read-only. See the [home test and field checklist](docs/bluetooth-check.md).
+
 ## Try the simulator
 
 **What happens if the hub loses its connection during feeding?**

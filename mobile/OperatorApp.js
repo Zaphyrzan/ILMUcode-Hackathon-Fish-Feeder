@@ -18,6 +18,7 @@ import { getFeederBackend } from './backend';
 import { demoHub } from './demoHub';
 import * as connection from './connectionManager';
 import { nextSlot, parseRules } from './scheduleTime.mjs';
+import BluetoothCheck from './BluetoothCheck';
 import FeederHelp from './FeederHelp';
 import {
   Icon,
@@ -628,9 +629,16 @@ function Operator() {
         </>
       );
       break;
+    case 'Bluetooth check':
+      content = <BluetoothCheck />;
+      break;
     case 'Hub connection':
       content = (
         <>
+          <Button icon="search" onPress={() => go('Bluetooth check')}>
+            Scan real Bluetooth devices
+          </Button>
+          <Heading>App data connection</Heading>
           <View style={s.center}>
             <View
               style={{
@@ -718,13 +726,9 @@ function Operator() {
             />
             <Row
               icon="bluetooth"
-              title="Physical hub (ESP32)"
-              sub={
-                mode === connection.MODE_HARDWARE
-                  ? 'Active — firmware protocol not yet confirmed'
-                  : 'Needs Bluetooth and a confirmed firmware protocol'
-              }
-              onPress={() => go('Hub connection')}
+              title="Bluetooth check"
+              sub="Find a physical hub and share its device report"
+              onPress={() => go('Bluetooth check')}
             />
           </View>
           {simulated ? (
@@ -885,9 +889,11 @@ function Operator() {
           fontWeight: '600',
         }}
       >
-        {mode === connection.MODE_HARDWARE
-          ? `Hardware · ${connected ? 'Hub connected' : 'Hub disconnected'}`
-          : `Simulator · ${connected ? 'Hub connected' : 'Hub disconnected'}`}
+        {screen === 'Bluetooth check'
+          ? 'Diagnostics only · Feeder controls unchanged'
+          : mode === connection.MODE_HARDWARE
+            ? `Hardware · ${connected ? 'Hub connected' : 'Hub disconnected'}`
+            : `Simulator · ${connected ? 'Hub connected' : 'Hub disconnected'}`}
       </Text>
       {screen === 'Help' ? (
         <FeederHelp key={hub} getApi={() => getFeederBackend(connection.activeAdapter())} hub={hub} />

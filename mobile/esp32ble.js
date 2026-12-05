@@ -24,7 +24,7 @@ let manager = null;
 let currentDevice = null; // hold a reference for reconnection
 let connectedId = null;
 
-function ensureManager() {
+export function ensureManager() {
   if (!manager) {
     manager = new BleManager();
     if (manager.setLogLevel) manager.setLogLevel(LogLevel.Info);
@@ -50,16 +50,14 @@ export async function bluetoothState() {
   }
 }
 
-/** Android runtime permissions for BLE on our supported versions (6–14+):
- * BLUETOOTH_SCAN + BLUETOOTH_CONNECT (12+) with neverForLocation, or the
- * legacy pair (≤11). Location is NOT requested — we scan only for the hub. */
+// Android 12+ uses Nearby devices. Older Android requires Location for BLE scanning.
 export async function requestBlePermissions() {
   if (Platform.OS !== 'android') return { granted: true, missing: [] };
   const sdk = typeof Platform.Version === 'number' ? Platform.Version : parseInt(Platform.Version, 10);
   const names =
     sdk >= 31
       ? ['android.permission.BLUETOOTH_SCAN', 'android.permission.BLUETOOTH_CONNECT']
-      : ['android.permission.BLUETOOTH', 'android.permission.BLUETOOTH_ADMIN'];
+      : ['android.permission.ACCESS_FINE_LOCATION'];
   const results = await PermissionsAndroid.requestMultiple(names);
   const missing = names.filter((n) => results[n] !== PermissionsAndroid.RESULTS.GRANTED);
   return { granted: missing.length === 0, missing };

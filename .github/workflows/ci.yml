@@ -50,7 +50,7 @@ jobs:
           cache: npm
           cache-dependency-path: mobile/package-lock.json
       - run: npm ci
-      - run: node --test backend/backend.test.mjs askKina.test.mjs
+      - run: node --test backend/backend.test.mjs askKina.test.mjs ble.test.mjs bleReport.test.mjs
 
   # --- Python: lint + tests -------------------------------------------------
   python-quality:
