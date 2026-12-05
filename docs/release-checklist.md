@@ -1,4 +1,4 @@
-# Release checklist — IKAN Feeder v1.2.0
+# Release checklist — IKAN Feeder v1.3.0
 
 Deadline: 8 December 2026, 12:00 MYT (ILMUcode: Jom Bina).
 

@@ -4,7 +4,7 @@
 
 IKAN Feeder helps fish farmers track feeding across ponds, even when the connection drops. If a feeder stops responding after a feeding request, the app keeps the original request and checks its outcome when the connection returns. Farmers can see what happened before deciding whether to feed again.
 
-**Android preview** · Includes three simulated feeders across two ponds. You can try the full recovery flow without hardware. Physical dispensing remains disabled until the team verifies the [ESP32 firmware protocol](docs/hardware-integration.md).
+**Android v1.3.0 · Testing preview** · Includes three simulated feeders across two ponds. You can try the full recovery flow without hardware. Physical dispensing remains disabled until the team verifies the [ESP32 firmware protocol](docs/hardware-integration.md).
 
 [Install the app](#install-the-app) · [Try the simulator](#try-the-simulator) · [Development](#development) · [Builds and distribution](#builds-and-distribution)
 
