@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { answerRecords, language } from './askKina.mjs';
+import { answerRecords, language, smallTalk } from './askKina.mjs';
 const now = new Date(2026, 11, 4, 12).getTime();
 const api = {
   listFeeders: async () =>
@@ -28,12 +28,15 @@ test('Malay pond names, English follow-up and fresh totals', async () => {
     ...api,
     dailySummary: async (h, t) => (await api.dailySummary(h, t)).map((r) => ({ ...r, amount: r.amount * 2 })),
   });
-  assert.match(next.reply, /Change so far \+100 g/);
+  assert.match(next.reply, /100 g more/);
   assert.doesNotMatch(next.reply, /Feeder A/);
   assert.match((await ask('today', first.memory, api, 'other')).reply, /300 g/);
 });
 test('ranking groups feeders by pond', async () =>
-  assert.match((await ask('Which pond got the most food today?')).reply, /Pond 1 · 200 g/));
+  assert.match(
+    (await ask('Which pond got the most food today?')).reply,
+    /Pond 1 had the highest requested total at 200 g/,
+  ));
 test('missing pond and missing history never imply success', async () => {
   assert.match((await ask('Pond 44 today')).reply, /couldn’t find/);
   assert.match(
@@ -52,8 +55,8 @@ test('unconfirmed request remains visible in answers and explanation context', a
   assert.equal(next.evidence.simulated, true);
 });
 test('schedule, last completion and report routing', async () => {
-  assert.match((await ask('Next schedule for Pond 2')).reply, /Next confirmed time/);
-  assert.match((await ask('Last feed for Feeder B')).reply, /Last completed/);
+  assert.match((await ask('Next schedule for Pond 2')).reply, /scheduled to run next/);
+  assert.match((await ask('Last feed for Feeder B')).reply, /last feed I can confirm/);
   assert.equal(await ask('Report a feeder issue'), null);
 });
 
@@ -69,5 +72,19 @@ test('Malaysia schedules roll past Monday slots to the next enabled weekday', as
       (r) => r.parsed.minute,
     ),
     [90, 720],
+  );
+});
+
+test('Kina handles thanks locally and leaves record questions alone', () => {
+  assert.match(smallTalk('Thanks, Kina!', 'en'), /welcome/);
+  assert.match(smallTalk('Terima kasih Kina', 'ms'), /Sama-sama/);
+  assert.equal(smallTalk('Thanks, what about yesterday?', 'en'), null);
+});
+test('equal totals and missing records get different answers', async () => {
+  const db = { ...api, dailySummary: async () => [{ node: 3, amount: 80, unit: 'g', cycles: 1 }] };
+  assert.match((await ask('Compare Pond 2 with yesterday', null, db)).reply, /matches yesterday/);
+  assert.match(
+    (await ask('Kolam kedua dah makan?', null, { ...api, dailySummary: async () => [] })).reply,
+    /belum boleh sahkan/,
   );
 });

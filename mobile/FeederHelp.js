@@ -13,7 +13,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { DEMO_HUB } from './demoHub';
-import { answerRecords, language, suggestions } from './askKina.mjs';
+import { answerRecords, language, suggestions, smallTalk } from './askKina.mjs';
 
 // AskKina chat backend (FastAPI). The backend returns { reply, widget,
 // citations, metadata } and drives two-lane orchestration. The endpoint is
@@ -296,6 +296,8 @@ export default function FeederHelp({ embedded = false, getApi = null, hub = null
       )
     )
       return finish(words[2], 'welcome');
+    const friendly = smallTalk(question, replyLang);
+    if (friendly) return finish(friendly, 'conversation');
     let result = null;
     if (getApi && hub && !payload.form_submission) {
       try {
@@ -322,7 +324,7 @@ export default function FeederHelp({ embedded = false, getApi = null, hub = null
     const offlineReply = () => {
       const topic = question ? offlineAnswer(question) : null;
       const guide = topic?.[replyLang];
-      return [words[9], result?.fallback, guide?.q, guide?.a].filter(Boolean).join('\n\n');
+      return [result?.fallback, guide?.a].filter(Boolean).join('\n\n') || words[9];
     };
     if (!endpoint) return finish(offlineReply(), 'offline');
     // AbortController so a hung backend doesn't freeze the chat forever.

@@ -5,14 +5,32 @@ const normalize = (value) =>
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, ' ')
     .trim();
+export function smallTalk(text, lang) {
+  const q = normalize(text)
+    .replace(/^(kina|askkina) /, '')
+    .replace(/ (kina|askkina)$/, '');
+  if (/^(thanks|thank you|thanks a lot|thank you so much|tq|terima kasih|terima kasih banyak)$/.test(q))
+    return q.startsWith('terima') || lang === 'ms'
+      ? 'Sama-sama! Kalau nak semak kolam lain, beritahu saya ya.'
+      : 'You’re welcome! Just let me know if you’d like me to check another pond.';
+  if (/^(how are you|how are you doing|apa khabar)$/.test(q))
+    return q === 'apa khabar'
+      ? 'Baik, terima kasih! Macam mana keadaan kolam hari ini?'
+      : 'I’m doing well, thanks for asking! How are things at the ponds?';
+  if (/^(help|what can you do|apa awak boleh buat|boleh tolong)$/.test(q))
+    return lang === 'ms'
+      ? 'Boleh! Saya boleh semak rekod, jadual dan sambungan penabur. Kolam mana yang nak kita semak?'
+      : 'I can check when a feeder last ran, compare portions or look up the next feeding time. Which pond should we start with?';
+  return null;
+}
 export function language(text, fallback) {
   if (
-    /\b(kolam|ikan|dah|semalam|berapa|makan|jadual|banding|hai|siapa|awak|saya|hari|mana|penabur|bila|kenapa|boleh|paling|macam)\b/i.test(
+    /\b(terima|khabar|kolam|ikan|dah|semalam|berapa|makan|jadual|banding|hai|siapa|awak|saya|hari|mana|penabur|bila|kenapa|boleh|paling|macam)\b/i.test(
       text,
     )
   )
     return 'ms';
-  return /\b(what|which|how|yesterday|today|when|hello|compare|why|who|should)\b/i.test(text)
+  return /\b(thanks|thank|what|which|how|yesterday|today|when|hello|compare|why|who|should)\b/i.test(text)
     ? 'en'
     : fallback;
 }
@@ -105,21 +123,29 @@ export async function answerRecords(api, hub, text, quick, previous, lang, simul
   const scope = nodes
     ? selected.map((f) => f.name + ' (' + f.pond + ')').join(', ')
     : say('All ponds', 'Semua kolam');
-  const finish = (lines) => ({ reply: [scope, ...lines, note].join('\n'), memory });
+  const join = (names) =>
+    names.length < 2 ? names.join('') : names.slice(0, -1).join(', ') + say(' and ', ' dan ') + names.at(-1);
+  const pondsHere = [...new Set(selected.map((f) => f.pond))];
+  const place = !nodes
+    ? say('all ponds', 'semua kolam')
+    : pondsHere.length === 1 && all.filter((f) => f.pond === pondsHere[0]).length === selected.length
+      ? pondsHere[0]
+      : join(selected.map((f) => f.name + ' (' + f.pond + ')'));
+  const finish = (lines) => ({ reply: lines.filter(Boolean).join('\n\n') + '\n\n' + note, memory });
   const matches = (r) => selected.some((f) => f.node === r.node);
   const pending = (await api.unresolved(hub)).filter(matches);
   memory.pending = pending.length > 0;
   memory.disconnected = selected.some((f) => !f.reachable);
   const warning = pending.length
     ? [
-        say('Still waiting for confirmation from ', 'Masih menunggu pengesahan daripada ') +
+        say('I’m still waiting for confirmation from ', 'Saya masih tunggu pengesahan daripada ') +
           selected
             .filter((f) => pending.some((r) => r.node === f.node))
             .map((f) => f.name)
             .join(', ') +
           say(
-            '. Check Activity and the pond before feeding again.',
-            '. Semak Aktiviti dan kolam sebelum beri makan lagi.',
+            '. The feeder may already have run. Please check Activity and the pond before feeding again.',
+            '. Mungkin makanan dah keluar. Semak Aktiviti dan kolam dulu sebelum beri makan lagi.',
           ),
       ]
     : [];
@@ -133,23 +159,40 @@ export async function answerRecords(api, hub, text, quick, previous, lang, simul
       minute: '2-digit',
     });
   if (pending.length && /\b(again|should|patut|lagi|selamat|safe)\b/.test(q)) return finish(warning);
-  if (!advice && ['status', 'offlineFeeders'].includes(intent))
+  if (!advice && ['status', 'offlineFeeders'].includes(intent)) {
+    const offline = selected.filter((f) => !f.reachable);
+    const names = join(offline.map((f) => f.name + ' (' + f.pond + ')'));
+    const count = selected.length - offline.length;
+    const status = offline.length
+      ? say(
+          `The last time I checked, I couldn’t reach ${names}.`,
+          `Kali terakhir saya semak, saya tak dapat hubungi ${names}.`,
+        )
+      : say(
+          `Good news! Every feeder in ${place} was online at the last check.`,
+          `Berita baik! Semua penabur di ${place} dalam talian masa saya semak tadi.`,
+        );
     return finish([
-      ...selected.map(
-        (f) =>
-          f.name +
-          ' · ' +
-          f.pond +
-          ' — ' +
-          (f.reachable ? say('online', 'dalam talian') : say('offline', 'luar talian')),
-      ),
+      status,
+      offline.length && count
+        ? say(
+            `${count} of ${selected.length} feeders were online.`,
+            `${count} daripada ${selected.length} penabur dalam talian.`,
+          )
+        : null,
       ...warning,
     ]);
+  }
   if (!advice && intent === 'unresolved')
     return finish(
       warning.length
         ? warning
-        : [say('No requests are waiting for confirmation.', 'Tiada permintaan yang menunggu pengesahan.')],
+        : [
+            say(
+              'You’re all caught up. I don’t see any feeds waiting for confirmation.',
+              'Semua dah disemak. Tiada pemberian makan yang masih menunggu pengesahan.',
+            ),
+          ],
     );
   if (!advice && intent === 'lastFeed') {
     const rows = await Promise.all(
@@ -158,12 +201,14 @@ export async function answerRecords(api, hub, text, quick, previous, lang, simul
     const last = rows.filter((r) => r.t).sort((a, b) => b.t - a.t)[0];
     return finish([
       last
-        ? say('Last completed request', 'Permintaan terakhir yang selesai') +
-          ' · ' +
-          last.f.name +
-          ' · ' +
-          time(last.t)
-        : say('I don’t see a completed request yet.', 'Belum ada rekod permintaan yang selesai.'),
+        ? say(
+            `The last feed I can confirm was from ${last.f.name} in ${last.f.pond} on ${time(last.t)}.`,
+            `Kali terakhir yang saya boleh sahkan ialah daripada ${last.f.name} di ${last.f.pond} pada ${time(last.t)}.`,
+          )
+        : say(
+            `I don’t see a completed feed for ${place} yet. Try syncing the hub to check for newer records.`,
+            `Saya belum nampak rekod pemberian makan yang disahkan untuk ${place}. Cuba segerakkan hab dulu ya.`,
+          ),
       ...warning,
     ]);
   }
@@ -185,13 +230,14 @@ export async function answerRecords(api, hub, text, quick, previous, lang, simul
     slots.sort((a, b) => a.t - b.t);
     return finish([
       slots.length
-        ? say('Next confirmed time', 'Waktu seterusnya yang disahkan') +
-          ' · ' +
-          slots[0].name +
-          ' · ' +
-          time(slots[0].t) +
-          ' MYT'
-        : say('I don’t see a confirmed schedule yet.', 'Belum ada jadual yang disahkan.'),
+        ? say(
+            `${slots[0].name} is scheduled to run next, on ${time(slots[0].t)} MYT.`,
+            `Mengikut jadual, ${slots[0].name} akan beroperasi pada ${time(slots[0].t)} MYT.`,
+          )
+        : say(
+            `I don’t see an upcoming feed for ${place}. You can add a time under Feeding schedule.`,
+            `Saya tak nampak jadual seterusnya untuk ${place}. Kalau nak tetapkan masa, buka Feeding schedule.`,
+          ),
       ...warning,
     ]);
   }
@@ -204,37 +250,49 @@ export async function answerRecords(api, hub, text, quick, previous, lang, simul
   const read = async (n) => (await api.dailySummary(hub, day(n), day(n + 1))).filter(matches);
   const today = await read(0),
     before = compare || yesterday || advice ? await read(-1) : [];
-  const describe = (rows) => {
-    const t = totals(rows);
+  const amount = (t) => join(t.amounts.map((v) => v.amount + ' ' + v.unit));
+  const describe = (rows, past) => {
+    const t = totals(rows),
+      dayName = past ? say('yesterday', 'semalam') : say('today', 'hari ini');
     if (!t.cycles)
       return say(
-        'I don’t see a completed feed in your records.',
-        'Saya belum jumpa rekod pemberian makan yang selesai.',
+        `I don’t see a confirmed feed for ${place} ${dayName}. Try syncing the hub in case I’m missing an update.`,
+        `Saya belum boleh sahkan sama ada ikan di ${place} dah diberi makan ${dayName}. Cuba sync hab dulu ya.`,
       );
-    const amount = t.amounts.map((v) => v.amount + ' ' + v.unit).join(' + ');
+    const times =
+      t.cycles === 1
+        ? say('once', 'sekali')
+        : t.cycles === 2
+          ? say('twice', 'dua kali')
+          : t.cycles + say(' times', ' kali');
     return say(
-      `I found ${t.cycles} completed ${t.cycles === 1 ? 'feed' : 'feeds'} (${amount} requested).`,
-      `Ada ${t.cycles} rekod pemberian makan yang selesai (jumlah diminta ${amount}).`,
+      `The records for ${place} show the feeder ran ${times} ${dayName}. You requested ${amount(t)} in total.`,
+      `Mengikut rekod ${place}, penabur dah berjalan ${times} ${dayName}. Jumlah yang diminta ialah ${amount(t)}.`,
     );
   };
   const lines = [];
-  if (compare || !yesterday) lines.push(say('Today', 'Hari ini') + ' — ' + describe(today));
-  if (compare || yesterday) lines.push(say('Yesterday', 'Semalam') + ' — ' + describe(before));
   if (compare) {
-    const a = totals(today).amounts,
-      b = totals(before).amounts;
-    if (a.length === 1 && b.length === 1 && a[0].unit === b[0].unit) {
-      const delta = a[0].amount - b[0].amount;
+    const a = totals(today),
+      b = totals(before);
+    if (a.amounts.length === 1 && b.amounts.length === 1 && a.amounts[0].unit === b.amounts[0].unit) {
+      const delta = a.amounts[0].amount - b.amounts[0].amount,
+        diff = Math.abs(delta) + ' ' + a.amounts[0].unit;
       lines.push(
-        say('Change so far', 'Perubahan setakat ini') +
-          ' ' +
-          (delta > 0 ? '+' : '') +
-          delta +
-          ' ' +
-          a[0].unit,
+        say(
+          `For ${place}, you’ve requested ${amount(a)} so far today, compared with ${amount(b)} yesterday.`,
+          `Untuk ${place}, jumlah yang diminta setakat hari ini ialah ${amount(a)}. Semalam pula ${amount(b)}.`,
+        ),
       );
-    }
-  }
+      lines.push(
+        delta
+          ? say(
+              `That’s ${diff} ${delta > 0 ? 'more' : 'less'} than yesterday’s total.`,
+              `Bezanya ${diff} ${delta > 0 ? 'lebih banyak' : 'lebih sedikit'} berbanding semalam.`,
+            )
+          : say('That matches yesterday’s total.', 'Jumlahnya sama dengan semalam.'),
+      );
+    } else lines.push(describe(today, false), describe(before, true));
+  } else lines.push(describe(yesterday ? before : today, yesterday));
   if (rank) {
     const rows = yesterday ? before : today;
     if (totals(rows).amounts.length === 1) {
@@ -245,26 +303,28 @@ export async function answerRecords(api, hub, text, quick, previous, lang, simul
         groups.set(key, (groups.get(key) || 0) + r.amount);
       }
       const top = Math.max(...groups.values());
-      lines.push(
-        say('Highest requested total', 'Jumlah diminta tertinggi') +
-          ' · ' +
-          [...groups]
-            .filter(([, v]) => v === top)
-            .map(([k]) => k)
-            .join(', ') +
-          ' · ' +
-          top +
-          ' ' +
-          rows[0].unit,
+      const winners = [...groups].filter(([, v]) => v === top).map(([k]) => k);
+      const names = join(winners),
+        amount = top + ' ' + rows[0].unit;
+      lines.unshift(
+        winners.length === 1
+          ? say(
+              `${names} had the highest requested total at ${amount}.`,
+              `Jumlah paling tinggi ialah ${amount} untuk ${names}.`,
+            )
+          : say(
+              `${names} tied for the highest total, with ${amount} requested each.`,
+              `${names} berkongsi jumlah tertinggi, iaitu ${amount} setiap satu.`,
+            ),
       );
     } else if (rows.length)
       lines.push(say('I can’t rank different units together.', 'Saya tak boleh bandingkan unit berbeza.'));
   }
   if (!advice) {
-    if (quick === 'summary' || explicit.length > 1) {
+    if (quick === 'summary' && today.length) {
       for (const f of selected.slice(0, 8)) {
         const rows = (yesterday ? before : today).filter((r) => r.node === f.node);
-        lines.push(f.name + ' · ' + f.pond + ' — ' + describe(rows));
+        if (rows.length) lines.push(f.name + ' (' + f.pond + ') · ' + amount(totals(rows)));
       }
     }
     return finish([...lines, ...warning]);
