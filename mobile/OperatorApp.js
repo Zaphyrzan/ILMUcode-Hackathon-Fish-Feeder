@@ -18,7 +18,7 @@ import { getFeederBackend } from './backend';
 import { demoHub } from './demoHub';
 import * as connection from './connectionManager';
 import { nextSlot, parseRules } from './scheduleTime.mjs';
-import BluetoothCheck from './BluetoothCheck';
+import useBluetoothCheck from './BluetoothCheck';
 import FeederHelp from './FeederHelp';
 import {
   Icon,
@@ -59,6 +59,7 @@ const time = (t) =>
   });
 const clock = (m) => String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
 function Operator() {
+  const bluetooth = useBluetoothCheck();
   const [stack, setStack] = useState(['Dashboard']);
   const { width, fontScale } = useWindowDimensions();
   const compact = width / fontScale < 350;
@@ -366,6 +367,17 @@ function Operator() {
     case 'Dashboard':
       content = (
         <>
+          {' '}
+          {bluetooth.device && (
+            <View style={s.card}>
+              <Row
+                icon="bluetooth"
+                title={bluetooth.device.name}
+                sub="Bluetooth connected · Integration pending"
+                onPress={() => go('Hub connection')}
+              />
+            </View>
+          )}
           {warning || (!connected && reconnect)}
           <View style={s.hero}>
             <View pointerEvents="none" style={s.ripple} />
@@ -629,64 +641,47 @@ function Operator() {
         </>
       );
       break;
-    case 'Bluetooth check':
-      content = <BluetoothCheck />;
-      break;
     case 'Hub connection':
       content = (
         <>
-          <Button icon="search" onPress={() => go('Bluetooth check')}>
-            Scan real Bluetooth devices
-          </Button>
-          <Heading>App data connection</Heading>
-          <View style={s.center}>
-            <View
-              style={{
-                width: 166,
-                height: 166,
-                borderRadius: 83,
-                backgroundColor: '#F0F7FF',
-                alignItems: 'center',
-                justifyContent: 'center',
-              }}
-            >
-              <View
-                style={{
-                  padding: 23,
-                  borderRadius: 60,
-                  backgroundColor: '#DCEBFF',
+          {bluetooth.controls}
+          <Heading>Dashboard data</Heading>
+          {bluetooth.device && (
+            <View style={s.card}>
+              <Row
+                icon="bluetooth"
+                title={bluetooth.device.name}
+                sub="Bluetooth connected · Feeder integration pending"
+                value={<Pill text="Linked" />}
+              />
+            </View>
+          )}
+          <View style={[s.card, { paddingBottom: 16, gap: 8 }]}>
+            <Row
+              icon={simulated ? 'test' : 'box'}
+              color={simulated ? orange : blue}
+              title={simulated ? 'Simulator' : 'Physical hub'}
+              sub={simulated ? 'Test only · Sample data' : 'Device records'}
+              value={
+                <Pill text={connected ? 'Connected' : 'Disconnected'} color={connected ? green : muted} />
+              }
+            />
+            <Button outline icon="refresh-cw" disabled={busy} onPress={() => run(sync)}>
+              {simulated ? (connected ? 'Sync simulator' : 'Connect simulator') : 'Sync hub'}
+            </Button>
+            {connected && simulated && (
+              <Tap
+                style={[s.inlineAction, { justifyContent: 'center' }]}
+                onPress={() => {
+                  demoHub.disconnect();
+                  setConnected(false);
                 }}
               >
-                <Icon
-                  name={connected ? 'check-circle' : 'bluetooth'}
-                  size={54}
-                  color={connected ? green : blue}
-                />
-              </View>
-            </View>
-            <Text style={s.number}>{connected ? 'Connected' : 'Disconnected'}</Text>
-            <Text style={s.text}>
-              {mode === connection.MODE_HARDWARE ? 'Physical ESP32 hub' : 'IKAN demo hub (simulator)'}
-            </Text>
-            {mode === connection.MODE_HARDWARE ? (
-              <Text style={s.text}>
-                The feeder firmware protocol is not confirmed yet — feeding and schedules stay disabled in
-                hardware mode until it is captured.
-              </Text>
-            ) : null}
+                <Text style={s.link}>Disconnect simulator</Text>
+              </Tap>
+            )}
           </View>
-          {reconnect}
-          {connected && simulated && (
-            <Button
-              outline
-              onPress={() => {
-                demoHub.disconnect();
-                setConnected(false);
-              }}
-            >
-              Disconnect
-            </Button>
-          )}
+          {bluetooth.reportPanel}
         </>
       );
       break;
@@ -697,10 +692,8 @@ function Operator() {
             <Row
               icon="bluetooth"
               title="Hub connection"
-              sub={simulated ? 'IKAN simulator' : 'ESP32 hub'}
-              value={
-                <Pill text={connected ? 'Connected' : 'Disconnected'} color={connected ? green : muted} />
-              }
+              sub={bluetooth.device?.name || 'Scan or manage Bluetooth devices'}
+              value={bluetooth.device ? <Pill text="BLE linked" /> : null}
               onPress={() => go('Hub connection')}
             />
             <Row icon="bell" title="Notifications" onPress={() => go('Notifications')} />
@@ -719,8 +712,9 @@ function Operator() {
           </Text>
           <View style={s.card}>
             <Row
-              icon="cpu"
-              title="Simulator hub"
+              icon="test"
+              color={orange}
+              title="Simulator · Test only"
               sub={mode === connection.MODE_SIMULATOR ? 'Active' : 'Demo feeders for development'}
               onPress={() => connection.useSimulator()}
             />
@@ -728,7 +722,7 @@ function Operator() {
               icon="bluetooth"
               title="Bluetooth check"
               sub="Find a physical hub and share its device report"
-              onPress={() => go('Bluetooth check')}
+              onPress={() => go('Hub connection')}
             />
           </View>
           {simulated ? (
@@ -879,22 +873,23 @@ function Operator() {
           <Icon name="bell" />
         </Tap>
       </View>
-      <Text
-        style={{
-          textAlign: 'center',
-          paddingVertical: 5,
-          fontSize: 12,
-          color: muted,
-          backgroundColor: connected ? '#E0F5F2' : '#FFF3DB',
-          fontWeight: '600',
-        }}
-      >
-        {screen === 'Bluetooth check'
-          ? 'Diagnostics only · Feeder controls unchanged'
-          : mode === connection.MODE_HARDWARE
+      {screen !== 'Hub connection' && (
+        <Text
+          style={{
+            textAlign: 'center',
+            paddingVertical: 5,
+            fontSize: 12,
+            color: muted,
+            backgroundColor: connected ? '#E0F5F2' : '#FFF3DB',
+            fontWeight: '600',
+          }}
+        >
+          {simulated && <Icon name="test" size={15} color={orange} />}
+          {mode === connection.MODE_HARDWARE
             ? `Hardware · ${connected ? 'Hub connected' : 'Hub disconnected'}`
-            : `Simulator · ${connected ? 'Hub connected' : 'Hub disconnected'}`}
-      </Text>
+            : ` Simulator · Test only · ${connected ? 'Connected' : 'Disconnected'}`}
+        </Text>
+      )}
       {screen === 'Help' ? (
         <FeederHelp key={hub} getApi={() => getFeederBackend(connection.activeAdapter())} hub={hub} />
       ) : (

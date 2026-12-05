@@ -1,10 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { View, Text, Share, Linking, Platform } from 'react-native';
+import { View, Text, Share, Linking, Platform, ActivityIndicator } from 'react-native';
 import { File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 import { ensureManager, requestBlePermissions } from './esp32ble';
 import { describe, inspect } from './bleReport.mjs';
-import { s, Button, Heading, Row, green, muted } from './operator-ui';
+import { s, Button, Heading, Row, Icon, Tap, blue, muted } from './operator-ui';
 
 const file = () => new File(Paths.document, 'IKAN-Bluetooth.json');
 function persist(value) {
@@ -20,14 +20,16 @@ function previous() {
     return null;
   }
 }
-export default function BluetoothCheck() {
+// Owned by Operator so navigation never tears down the active BLE session.
+export default function useBluetoothCheck() {
   const [devices, setDevices] = useState([]),
     [phase, setPhase] = useState('idle'),
     [message, setMessage] = useState(
-      'Turn on the hub and Bluetooth. Scan, then choose the device the owner identifies.',
+      'Turn on the hub and keep your phone nearby. Select the hub from the devices found.',
     ),
     [report, setReport] = useState(previous),
     [error, setError] = useState('');
+  const [details, setDetails] = useState(false);
   const job = useRef(null);
   function release() {
     const current = job.current;
@@ -46,6 +48,7 @@ export default function BluetoothCheck() {
   }
   function save(data) {
     const value = JSON.stringify(data, null, 2);
+    setDetails(false);
     setReport(JSON.parse(value));
     try {
       persist(value);
@@ -133,7 +136,7 @@ export default function BluetoothCheck() {
       task.done = true;
       save(data);
       setPhase('connected');
-      setMessage('Connected to ' + target.name + '. Services discovered. Share the report with your team.');
+      setMessage('Services discovered. Share the report below before testing another hub.');
     } catch (e) {
       fail(e.message || 'Could not connect.');
     }
@@ -160,95 +163,129 @@ export default function BluetoothCheck() {
   }
   const idle = phase === 'idle',
     scanning = phase === 'scan';
-  return (
+  const controls = (
     <>
-      <Heading>Check a Bluetooth device</Heading>
-      <Text style={s.text}>
-        Read-only check. This won’t dispense feed or change settings. Leaving this screen disconnects the
-        device.
-      </Text>
-      <View style={s.card}>
-        <Row
-          icon="bluetooth"
-          color={phase === 'connected' ? green : muted}
-          title={
-            { idle: 'Ready', scan: 'Scanning', connecting: 'Connecting', connected: 'BLE connected' }[phase]
-          }
-          sub={message}
-        />
-      </View>
-      {idle ? (
-        <Button icon="search" onPress={scan}>
-          Scan nearby devices
-        </Button>
-      ) : (
-        <Button
-          outline
-          onPress={() => finish('Disconnected or stopped. Your last report is still available.')}
-        >
-          {scanning ? 'Stop scan' : phase === 'connected' ? 'Disconnect' : 'Cancel connection'}
-        </Button>
-      )}
-      {idle && (
-        <Button outline onPress={() => Linking.openSettings()}>
-          App permissions
-        </Button>
-      )}
-      {(idle || scanning) &&
-        devices.map((d) => (
-          <View key={d.id} style={s.card}>
-            <Row
-              title={d.name}
-              sub={d.id + ' · ' + (d.rssi == null ? 'Signal unavailable' : d.rssi + ' dBm')}
-              value={d.connectable === false ? 'Unavailable' : 'Connect'}
-              onPress={d.connectable === false ? undefined : () => connect(d)}
-            />
-          </View>
-        ))}
-      {!!error && <Text style={s.notice}>{error}</Text>}
-      {report && (
-        <>
-          <Heading>Last report</Heading>
-          <Text style={s.text}>
-            {report.device.name} · {new Date(report.capturedAt).toLocaleString()}
-            {'\n'}
-            {report.result} · {report.services.length} services
-          </Text>
-          {!!report.error && (
-            <Text selectable style={s.small}>
-              {report.error}
-            </Text>
+      <View style={[s.hero, { gap: 14 }]}>
+        <View style={s.ripple} pointerEvents="none" />
+        <View style={s.between}>
+          <Text style={s.eyebrow}>BLUETOOTH LE</Text>
+          {scanning || phase === 'connecting' ? (
+            <ActivityIndicator color="#9FE5DD" />
+          ) : (
+            <Icon name={phase === 'connected' ? 'check-circle' : 'bluetooth'} size={26} color="#9FE5DD" />
           )}
-          <Text style={s.small}>
-            Includes this device’s Bluetooth identifier. Share privately. The next connection report replaces
-            this one.
+        </View>
+        <Text accessibilityLiveRegion="polite" style={{ fontSize: 24, fontWeight: '700', color: 'white' }}>
+          {phase === 'connected'
+            ? 'Connected · ' + devices[0]?.name
+            : phase === 'connecting'
+              ? 'Connecting…'
+              : scanning
+                ? 'Finding devices…'
+                : devices.length
+                  ? 'Select a device'
+                  : 'Find your hub'}
+        </Text>
+        <Text style={{ color: '#E5F0FB', lineHeight: 22, fontSize: 15 }}>{message}</Text>
+        <Tap
+          style={[s.button, { backgroundColor: 'white', borderColor: 'white' }]}
+          onPress={idle ? scan : () => finish('Ready for another scan.')}
+        >
+          <Icon name={idle ? 'search' : 'x'} color={blue} />
+          <Text style={[s.label, { color: blue }]}>
+            {idle
+              ? devices.length
+                ? 'Scan again'
+                : 'Scan nearby devices'
+              : scanning
+                ? 'Stop scan'
+                : phase === 'connected'
+                  ? 'Disconnect'
+                  : 'Cancel connection'}
           </Text>
-          <Button icon="share-2" onPress={share}>
-            Share JSON report
-          </Button>
-          {Object.entries(report.info).map(([key, value]) => (
-            <Text key={key} style={s.text}>
-              {key} · {value}
-            </Text>
-          ))}
-          {report.services.map((service, i) => (
-            <View key={i} style={[s.card, { paddingVertical: 14, gap: 10 }]}>
-              <Text style={s.label}>Service {i + 1}</Text>
-              <Text selectable style={s.small}>
-                {service.uuid}
-              </Text>
-              {service.characteristics.map((c, j) => (
-                <View key={j}>
-                  <Text selectable style={s.small}>
-                    {c.uuid}
-                  </Text>
-                  <Text style={s.text}>{c.properties.join(', ') || 'No flags reported'}</Text>
-                </View>
-              ))}
+        </Tap>
+      </View>
+      {(idle || scanning) && devices.length > 0 && (
+        <>
+          <Heading>Nearby devices ({devices.length})</Heading>
+          {devices.map((d) => (
+            <View key={d.id} style={s.card}>
+              <Row
+                icon="bluetooth"
+                color={d.connectable === false ? muted : blue}
+                title={d.name}
+                sub={d.id + '\n' + (d.rssi == null ? 'Signal unavailable' : d.rssi + ' dBm')}
+                value={d.connectable === false ? 'Unavailable' : 'Connect'}
+                onPress={d.connectable === false ? undefined : () => connect(d)}
+              />
             </View>
           ))}
         </>
       )}
+      {idle && (
+        <Tap style={s.inlineAction} onPress={() => Linking.openSettings()}>
+          <Icon name="settings" size={17} color={blue} />
+          <Text style={s.link}>Bluetooth permissions</Text>
+        </Tap>
+      )}
+      {!!error && <Text style={s.notice}>{error}</Text>}
     </>
   );
+  const reportPanel = (
+    <>
+      {' '}
+      {report && (
+        <>
+          <Heading>{phase === 'connected' ? 'Device report' : 'Last saved report'}</Heading>
+          <View style={[s.card, { paddingVertical: 16, gap: 12 }]}>
+            <Text style={s.text}>
+              {report.device.name} · {new Date(report.capturedAt).toLocaleString()}
+              {'\n'}
+              {report.result} · {report.services.length} services
+            </Text>
+            {!!report.error && (
+              <Text selectable style={s.small}>
+                {report.error}
+              </Text>
+            )}
+            <Text style={s.small}>
+              Includes this device’s Bluetooth identifier. Share privately. The next connection report
+              replaces this one.
+            </Text>
+            <Button icon="share-2" onPress={share}>
+              Share JSON report
+            </Button>
+            <Tap style={s.inlineAction} onPress={() => setDetails(!details)}>
+              <Icon name={details ? 'chevron-up' : 'chevron-down'} color={blue} />
+              <Text style={s.link}>{details ? 'Hide' : 'Show'} technical details</Text>
+            </Tap>
+          </View>
+          {details &&
+            Object.entries(report.info).map(([key, value]) => (
+              <Text key={key} style={s.text}>
+                {key} · {value}
+              </Text>
+            ))}
+          {details &&
+            report.services.map((service, i) => (
+              <View key={i} style={[s.card, { paddingVertical: 14, gap: 10 }]}>
+                <Text style={s.label}>Service {i + 1}</Text>
+                <Text selectable style={s.small}>
+                  {service.uuid}
+                </Text>
+                {service.characteristics.map((c, j) => (
+                  <View key={j}>
+                    <Text selectable style={s.small}>
+                      {c.uuid}
+                    </Text>
+                    <Text style={s.text}>{c.properties.join(', ') || 'No flags reported'}</Text>
+                  </View>
+                ))}
+              </View>
+            ))}
+        </>
+      )}
+    </>
+  );
+  return { controls, reportPanel, device: phase === 'connected' ? devices[0] : null };
 }
