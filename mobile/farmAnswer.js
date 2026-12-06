@@ -113,6 +113,7 @@ export function localFarmAnswer(context) {
   const fmt = (tpl, values) => tpl.replace(/\{(\w+)\}/g, (_, k) => values[k] ?? '—');
 
   if (query === 'summary') {
+    lines.push(pack.summary_title);
     const online = feeders.filter((f) => f.reachable).length;
     lines.push(fmt(pack.feeders_total, { total: feeders.length, online, offline: feeders.length - online }));
     const today = context.today || {};

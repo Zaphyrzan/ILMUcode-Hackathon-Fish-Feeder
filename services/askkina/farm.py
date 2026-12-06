@@ -20,13 +20,13 @@ _PACKS = {
         "fed_no": "No feeding recorded yet today.",
         "cycles_today": "Completed feeding cycles today: {cycles} ({amount} {unit} requested across completed cycles)",
         "cycles_none": "No completed feeding cycles today.",
-        "last_feed": "Last feeding request: {name} ({pond}), {amount} {unit} at {time} — {state}",
+        "last_feed": "Last feeding request: {name}, {amount} {unit} at {time} — {state}",
         "last_feed_none": "No feeding requests recorded yet.",
         "offline_list": "Feeders reported unreachable: {names}",
         "offline_none": "All recorded feeders are reachable.",
         "unresolved_list": "Unresolved feeding attempts: {count}",
         "unresolved_none": "No unresolved feeding attempts.",
-        "unresolved_item": "• {name} ({pond}): {amount} {unit} requested at {time} — result {state}",
+        "unresolved_item": "• {name}: {amount} {unit} requested at {time} — result {state}",
         "unresolved_advice": "Reconnect the hub and check the Activity tab; the entries update when device evidence arrives. Verify at the pond before feeding again.",
         "schedules_next": "Next confirmed schedule: {name} ({pond}) at {clock} on {days}",
         "schedules_none": "No confirmed schedules recorded.",
@@ -51,13 +51,13 @@ _PACKS = {
         "fed_no": "Tiada rekod pemberian makan hari ini.",
         "cycles_today": "Kitaran pemberian makan selesai hari ini: {cycles} ({amount} {unit} diminta merentas kitaran selesai)",
         "cycles_none": "Tiada kitaran pemberian makan selesai hari ini.",
-        "last_feed": "Permintaan makan terakhir: {name} ({pond}), {amount} {unit} pada {time} — {state}",
+        "last_feed": "Permintaan makan terakhir: {name}, {amount} {unit} pada {time} — {state}",
         "last_feed_none": "Tiada permintaan pemberian makan direkodkan.",
         "offline_list": "Penabur dilaporkan tidak dapat dihubungi: {names}",
         "offline_none": "Semua penabur yang direkodkan boleh dihubungi.",
         "unresolved_list": "Cubaan pemberian makan belum selesai: {count}",
         "unresolved_none": "Tiada cubaan pemberian makan yang belum selesai.",
-        "unresolved_item": "• {name} ({pond}): {amount} {unit} diminta pada {time} — keputusan {state}",
+        "unresolved_item": "• {name}: {amount} {unit} diminta pada {time} — keputusan {state}",
         "unresolved_advice": "Sambung semula hub dan semak tab Activity; rekod dikemas kini apabila bukti peranti tiba. Semak di kolam dahulu sebelum memberi makan lagi.",
         "schedules_next": "Jadual disahkan berikutnya: {name} ({pond}) pada {clock} hari {days}",
         "schedules_none": "Tiada jadual disahkan direkodkan.",
@@ -165,7 +165,7 @@ def answer(context):
         last = context.get("lastFeed")
         if last:
             lines.append(pack["last_feed"].format(
-                name=feeder_name(last["node"]), pond=last.get("pond") or "",
+                name=feeder_name(last["node"]),
                 amount=last["amount"], unit=last["unit"],
                 time=_format_time(last["requested"], lang),
                 state=_state_name(last["state"], lang)))
@@ -178,7 +178,7 @@ def answer(context):
             lines.append(pack["unresolved_list"].format(count=len(items)))
             for u in items:
                 lines.append(pack["unresolved_item"].format(
-                    name=feeder_name(u["node"]), pond="",
+                    name=feeder_name(u["node"]),
                     amount=u["amount"], unit=u["unit"],
                     time=_format_time(u["requested"], lang),
                     state=_state_name(u["state"], lang)))

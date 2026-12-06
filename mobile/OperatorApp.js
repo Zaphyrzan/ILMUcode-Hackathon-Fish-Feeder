@@ -367,7 +367,6 @@ function Operator() {
     case 'Dashboard':
       content = (
         <>
-          {' '}
           {bluetooth.device && (
             <View style={s.card}>
               <Row

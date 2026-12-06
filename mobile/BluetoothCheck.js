@@ -233,7 +233,6 @@ export default function useBluetoothCheck() {
   );
   const reportPanel = (
     <>
-      {' '}
       {report && (
         <>
           <Heading>{phase === 'connected' ? 'Device report' : 'Last saved report'}</Heading>

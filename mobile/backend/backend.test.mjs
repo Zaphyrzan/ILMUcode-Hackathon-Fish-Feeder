@@ -99,3 +99,18 @@ test('startup recovers a previously interrupted reservation', async () => {
   assert.equal((await api.feed({...cmd,id:'second'})).state,'completed');
   assert.equal(sim.dispenses,1);
 });
+
+test('reviewing an unresolved result is a one-shot release', async () => {
+  // The guard "No unresolved result to review" means each unresolved result
+  // can be reviewed exactly once; a repeat call must be rejected so callers
+  // cannot re-confirm the same hardware activity.
+  const sim=createSimulator(), api=await openBackend(sqlite(),sim);
+  await api.sync(hub);
+  sim.dropNextReply();
+  assert.equal((await api.feed(cmd)).state,'unknown');
+  await api.review(cmd.id);
+  await assert.rejects(api.review(cmd.id),/No unresolved result/);
+  assert.equal((await api.feed({...cmd,id:'next'})).state,'completed');
+  // The dropped-reply feed still dispensed once; 'next' dispensed once more.
+  assert.equal(sim.dispenses,2);
+});

@@ -120,6 +120,41 @@ def test_last_feed_missing():
     assert "No feeding requests recorded" in reply
 
 
+def test_last_feed_and_unresolved_render_single_pond_no_empty_parens():
+    """Regression: mobile/farmAnswer.js mirrors these templates so an offline
+    (phone) farm answer reads exactly like a backend answer. The backend
+    previously rendered feeder_name() — which already appends " (pond)" —
+    into templates that also substituted a {pond} field, producing
+    "Feeder A (Pond 1) (Pond 1)" for lastFeed and "Feeder B (Pond 1) ()" for
+    unresolved items whenever the context carries the phone-built pond
+    (mobile/farmContext.js always includes lastFeed.pond and feeds pond data
+    for unresolved nodes)."""
+    ctx = _context(
+        "lastFeed",
+        lastFeed={"node": "demo-node", "name": "Feeder A", "pond": "Pond 1",
+                  "amount": 20, "unit": "g", "requested": 1733300000000,
+                  "state": "unknown"})
+    reply, _w, _c, _m = farm.answer(ctx)
+    assert "Feeder A (Pond 1), 20 g" in reply
+    assert "(Pond 1) (Pond 1)" not in reply
+
+    ctx = _context("lastFeed", lang="ms",
+                   lastFeed={"node": "demo-node", "name": "Feeder A", "pond": "Pond 1",
+                             "amount": 20, "unit": "g", "requested": 1733300000000,
+                             "state": "unknown"})
+    reply, _w, _c, _m = farm.answer(ctx)
+    assert "Feeder A (Pond 1), 20 g" in reply
+    assert "(Pond 1) (Pond 1)" not in reply
+
+    ctx = _context(
+        "unresolved",
+        unresolved=[{"node": "demo-b", "amount": 25, "unit": "g",
+                     "requested": 1733300200000, "state": "unknown"}])
+    reply, _w, _c, _m = farm.answer(ctx)
+    assert "• Feeder B (Pond 1): 25 g" in reply
+    assert "()" not in reply
+
+
 def test_unresolved_feeding_attempts():
     reply, _w, _c, _m = farm.answer(_context(
         "unresolved",
